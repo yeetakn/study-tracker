@@ -7,12 +7,14 @@ import type {
   Subject,
   StudyRecord,
   StudyRecordDraft,
+  StudyTopic,
 } from '../types/study'
 
 interface StudyRecordFormProps {
   defaultDate: string
   subjects: Subject[]
   categories: Category[]
+  topics: StudyTopic[]
   initialRecord?: StudyRecord
   onSave: (
     draft: StudyRecordDraft,
@@ -30,6 +32,7 @@ export default function StudyRecordForm({
   defaultDate,
   subjects,
   categories,
+  topics,
   initialRecord,
   onSave,
   onCancel,
@@ -56,7 +59,17 @@ const [selectedCategoryId, setSelectedCategoryId] = useState(() => {
   )
 })
 
-  const [topic, setTopic] = useState(initialRecord?.topic ?? '')
+  const CUSTOM_TOPIC_OPTION = '__custom_topic__'
+  const initialSubjectTopics = topics.filter((item) => item.subjectId === (initialRecord?.subjectId ?? ''))
+  const initialTopicIsKnown = initialSubjectTopics.some((item) => item.name === initialRecord?.topic)
+  const [topicSelection, setTopicSelection] = useState(() =>
+    initialRecord?.topic
+      ? (initialTopicIsKnown ? initialRecord.topic : CUSTOM_TOPIC_OPTION)
+      : '',
+  )
+  const [customTopic, setCustomTopic] = useState(
+    initialRecord?.topic && !initialTopicIsKnown ? initialRecord.topic : '',
+  )
   const [source, setSource] = useState(initialRecord?.source ?? '')
   const [questionCount, setQuestionCount] = useState(
     initialRecord?.questionCount.toString() ?? '',
@@ -87,6 +100,10 @@ const availableSubjects = subjects.filter((subject) => {
   )
     ? subjectId
     : (availableSubjects[0]?.id ?? '')
+
+  const subjectTopics = topics.filter((item) => item.subjectId === selectedSubjectId)
+  const usesCustomTopic = subjectTopics.length === 0 || topicSelection === CUSTOM_TOPIC_OPTION
+  const topic = usesCustomTopic ? customTopic.trim() : topicSelection.trim()
 
   function parseOptionalCount(
     value: string,
@@ -237,6 +254,8 @@ await onSave(
     onChange={(event) => {
       setSelectedCategoryId(event.target.value)
       setSubjectId('')
+      setTopicSelection('')
+      setCustomTopic('')
     }}
     className={inputClass}
   >
@@ -258,7 +277,11 @@ await onSave(
   <select
     id="record-subject"
     value={selectedSubjectId}
-    onChange={(event) => setSubjectId(event.target.value)}
+    onChange={(event) => {
+      setSubjectId(event.target.value)
+      setTopicSelection('')
+      setCustomTopic('')
+    }}
     required
     disabled={availableSubjects.length === 0}
     className={inputClass}
@@ -278,18 +301,42 @@ await onSave(
 
 
         <div>
-          <label htmlFor="record-topic" className={labelClass}>
+          <label htmlFor={subjectTopics.length > 0 && usesCustomTopic ? 'record-custom-topic' : 'record-topic'} className={labelClass}>
             {t('recordForm.topic')}
           </label>
-          <input
-            id="record-topic"
-            value={topic}
-            onChange={(event) => setTopic(event.target.value)}
-            placeholder={t('recordForm.topicPlaceholder')}
-            required
-            maxLength={150}
-            className={inputClass}
-          />
+          {subjectTopics.length > 0 && (
+            <select
+              id="record-topic"
+              value={topicSelection}
+              onChange={(event) => setTopicSelection(event.target.value)}
+              required={!usesCustomTopic}
+              className={inputClass}
+            >
+              <option value="">{t('recordForm.selectTopic')}</option>
+              {subjectTopics.map((item) => (
+                <option key={item.id} value={item.name}>
+                  {item.name}{item.completed ? ` · ${t('recordForm.topicCompleted')}` : ''}
+                </option>
+              ))}
+              <option value={CUSTOM_TOPIC_OPTION}>{t('recordForm.customTopic')}</option>
+            </select>
+          )}
+          {usesCustomTopic && (
+            <input
+              id={subjectTopics.length > 0 ? 'record-custom-topic' : 'record-topic'}
+              value={customTopic}
+              onChange={(event) => setCustomTopic(event.target.value)}
+              placeholder={t('recordForm.topicPlaceholder')}
+              required
+              maxLength={150}
+              className={inputClass}
+            />
+          )}
+          {subjectTopics.length === 0 && (
+            <p className="mt-1.5 text-[10px] leading-4 text-slate-400">
+              {t('recordForm.noTopicsHint')}
+            </p>
+          )}
         </div>
 
         <div>

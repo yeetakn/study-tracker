@@ -1,5 +1,7 @@
 # Çalışma Defteri
 
+> **Dokümantasyon sürümü: 1.1** — Web ve Tauri masaüstü sürümünü kapsar.
+
 Çalışma oturumlarını kaydetmeye, kişisel ders ve kategorileri düzenlemeye, çalışma geçmişini incelemeye ve PDF raporları oluşturmaya yönelik yerelde çalışan bir çalışma takip uygulaması.
 
 **Dokümantasyon:** [English](README.md) | [Türkçe](README.tr.md)
@@ -23,19 +25,24 @@
 
 ## Genel Bakış
 
-Çalışma Defteri, öğrencilerin çalışma oturumlarını kaydetmelerini ve geçmiş çalışmalarını incelemelerini sağlar. Uygulama bir web tarayıcısında çalışır ve verileri IndexedDB aracılığıyla yerel olarak saklar.
+Çalışma Defteri 1.1, öğrencilerin çalışma oturumlarını kaydetmelerini, ders ve konu ilerlemelerini düzenlemelerini, deneme sonuçlarını takip etmelerini ve çalışma geçmişlerini incelemelerini sağlar. Web sürümü tarayıcıda IndexedDB; Tauri masaüstü sürümü ise Rust üzerinden SQLite kullanır.
 
-Mevcut sürümde kullanıcı hesabı, uzak sunucu veya bulut hizmeti zorunlu değildir.
+Her iki sürüm de yerel önceliklidir; kullanıcı hesabı, uzak sunucu veya bulut hizmeti zorunlu değildir.
 
 ## Özellikler
 
 - Çalışma özetlerini ve istatistikleri görüntüleme
 - Çalışma kaydı oluşturma, düzenleme ve silme
 - Takvim üzerinden çalışma geçmişini inceleme
+- Ayarlanabilir Pomodoro zamanlayıcısı (odak, kısa mola ve uzun mola)
+- Günlük ve toplam tamamlanan odak oturumu istatistikleri, sesli ve masaüstü bildirimleri
+- Haftanın günlerine göre tekrar eden ders saatleriyle haftalık program oluşturma
+- Program derslerine renk, öğretmen ve yer bilgisi ekleme
+- Haftalık programı A4 yatay PDF, PNG veya yazdırılabilir çıktı olarak dışa aktarma
 - Kişisel kategoriler ve dersleri oluşturma, düzenleme ve gruplama
 - Günlük, haftalık, iki haftalık, aylık ve özel tarih aralıklı raporlar
 - PDF raporu dışa aktarma
-- JSON formatında veri yedekleme ve geri yükleme
+- JSON formatında veri yedekleme ve geri yükleme (haftalık program ve Pomodoro ayarları da dahil)
 - Onay gerektiren yerel veri sıfırlama işlemi
 - Türkçe ve İngilizce arayüz desteği
 - Tarayıcı diline göre ilk dilin otomatik seçilmesi
@@ -242,17 +249,17 @@ npm run preview
 
 ## Veri Depolama ve Yedekleme
 
-Çalışma kayıtları ve ders bilgileri tarayıcının IndexedDB veritabanında saklanır.
+Web sürümünde çalışma kayıtları ve ders bilgileri tarayıcının IndexedDB veritabanında; masaüstü sürümünde uygulama veri dizinindeki SQLite veritabanında saklanır.
 
-- Veriler, uygulamanın açıldığı tarayıcıda yerel olarak tutulur.
-- Mevcut sürümde cihazlar veya tarayıcılar arasında otomatik senkronizasyon yoktur.
+- Web verileri, uygulamanın açıldığı tarayıcı profilinde yerel olarak tutulur; masaüstü verileri Tauri uygulama veri dizinindeki SQLite dosyasındadır.
+- Cihazlar veya web/masaüstü hedefleri arasında otomatik senkronizasyon yoktur.
 - Tarayıcının site verilerinin silinmesi, kayıtların kalıcı olarak kaybolmasına neden olabilir.
 - Verileri taşımak için JSON yedekleme ve geri yükleme özellikleri kullanılabilir.
 - Verileri sıfırlamadan, tarayıcı değiştirmeden veya başka bir cihaza geçmeden önce yedek al.
 
 Yedek geri yüklendikten sonra beklenen kayıtların ve derslerin mevcut olduğunu kontrol et.
 
-**Veri sıfırlama işlemi geri alınamaz sonuçlar doğurabilir.** Yalnızca yerel uygulama verilerini silmek istediğinde kullan. Kayıtların önemliyse önce yedek al.
+**Veri sıfırlama işlemi geri alınamaz sonuçlar doğurabilir.** Çalışma kayıtlarını, deneme sonuçlarını, aylık notları ve kişisel ayarları siler; ardından 3 kategori altında 27 varsayılan TYT/AYT/YDT dersini ve başlangıç konu listelerini yeniden oluşturur. Kayıtların önemliyse önce yedek al.
 
 ## Sorun Giderme
 
@@ -310,3 +317,11 @@ Vite, oluşturulan JavaScript paketlerinden biri belirlenen boyut sınırını a
 - Cihazlar arası senkronizasyon yok.
 
 Geliştirme ortamını kurmak için bu rehberdeki Node.js ve bağımlılık kurulum adımlarını uygula.
+
+### Görünüm tercihleri
+
+Açık/koyu tema ve seçilen aksan rengi tarayıcıda saklanır. JSON yedeğinde `ui.theme` ve `ui.accent` ayarları da bulunur; yedek geri yüklendiğinde görünüm tercihleri de geri uygulanır. Koyu tema arka planları nötr koyu gri tonlarında kalır, arayüz vurguları seçilen aksan rengini kullanır.
+
+## Masaüstü sürümü (Tauri + Rust + SQLite)
+
+Bu proje artık iki çalışma hedefini destekler: web sürümü mevcut IndexedDB deposunu kullanır; Tauri masaüstü sürümü ise Rust üzerinden SQLite kullanır. Masaüstü kurulum, CachyOS/Arch Linux bağımlılıkları, çalıştırma ve IndexedDB JSON yedeğini SQLite'a taşıma adımları için [`README.desktop.tr.md`](README.desktop.tr.md) dosyasına bak.

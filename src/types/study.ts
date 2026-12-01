@@ -45,3 +45,16 @@ export interface AppSetting {
   value: string | number | boolean | null
   updatedAt: string
 }
+
+
+export interface StudyTopic {
+  id: string
+  subjectId: string
+  name: string
+  completed: boolean
+  createdAt: string
+  updatedAt: string
+  completedAt?: string
+  /** Historical question-frequency label for seeded YKS topics. */
+  priority?: 'high' | 'normal'
+}

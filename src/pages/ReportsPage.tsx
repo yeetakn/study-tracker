@@ -10,15 +10,19 @@ import {
 } from 'date-fns'
 import { enUS, tr } from 'date-fns/locale'
 import { useI18n } from '../localization/i18n'
-import { Download, FileText, Printer } from 'lucide-react'
+import { FileText, Printer, Save } from 'lucide-react'
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import {
   getStudyRecordsForDateRange,
   getCategories,
   getSubjects,
+  getSettings,
+  saveSetting,
 } from '../db/database'
 import type { Category, Subject, StudyRecord } from '../types/study'
+import { getYksMockExams, getYksTestNet, type YksMockExam } from '../services/yks'
+import { saveStudyTrackerFile } from '../services/fileSave'
 
 type ReportType = 'daily' | 'weekly' | 'fortnightly' | 'monthly' | 'custom'
 
@@ -40,6 +44,13 @@ function dateLabel(value: string, language: 'tr' | 'en') {
 
 function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback
+}
+
+function formatNetScore(value: number, language: 'tr' | 'en') {
+  return new Intl.NumberFormat(language === 'tr' ? 'tr-TR' : 'en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value)
 }
 
 function getPresetRange(type: ReportType, today = new Date()) {
@@ -143,6 +154,12 @@ export default function ReportsPage({ onNavigate }: ReportsPageProps) {
 
   const validRange =
     Boolean(startDate && endDate) && startDate <= endDate
+  const isSingleMonthRange = validRange && startDate.slice(0, 7) === endDate.slice(0, 7)
+  const noteMonthKey = isSingleMonthRange ? `reports.monthlyNote.${startDate.slice(0, 7)}` : ''
+
+  const [monthlyNote, setMonthlyNote] = useState('')
+  const [noteSaving, setNoteSaving] = useState(false)
+  const [yksExams, setYksExams] = useState<YksMockExam[]>([])
 
   useEffect(() => {
     let cancelled = false
@@ -154,16 +171,20 @@ export default function ReportsPage({ onNavigate }: ReportsPageProps) {
 
       if (!validRange) {
         setRecords([])
+        setYksExams([])
+        setMonthlyNote('')
         setLoading(false)
         setError(t('reports.invalidRange'))
         return
       }
 
       try {
-        const [loadedRecords, loadedSubjects, loadedCategories] = await Promise.all([
+        const [loadedRecords, loadedSubjects, loadedCategories, loadedYksExams, settings] = await Promise.all([
           getStudyRecordsForDateRange(startDate, endDate),
           getSubjects(),
           getCategories(),
+          getYksMockExams(),
+          getSettings(),
         ])
 
         if (cancelled) return
@@ -177,6 +198,9 @@ export default function ReportsPage({ onNavigate }: ReportsPageProps) {
         setRecords(loadedRecords)
         setSubjects(loadedSubjects)
         setCategories(loadedCategories)
+        setYksExams(loadedYksExams.filter((exam) => exam.date >= startDate && exam.date <= endDate).sort((a, b) => a.date.localeCompare(b.date)))
+        const savedNote = noteMonthKey ? settings.find((setting) => setting.key === noteMonthKey)?.value : ''
+        setMonthlyNote(typeof savedNote === 'string' ? savedNote : '')
       } catch (caught) {
         if (!cancelled) setError(errorMessage(caught, t('reports.genericError')))
       } finally {
@@ -189,7 +213,7 @@ export default function ReportsPage({ onNavigate }: ReportsPageProps) {
     return () => {
       cancelled = true
     }
-  }, [startDate, endDate, validRange, t])
+  }, [startDate, endDate, validRange, noteMonthKey, t])
 
   function selectReportType(nextType: ReportType) {
     setReportType(nextType)
@@ -211,6 +235,21 @@ export default function ReportsPage({ onNavigate }: ReportsPageProps) {
   function editEndDate(value: string) {
     setEndDate(value)
     setReportType('custom')
+  }
+
+  async function saveMonthlyNote() {
+    if (!noteMonthKey) return
+    setNoteSaving(true)
+    setError('')
+    setSuccess('')
+    try {
+      await saveSetting(noteMonthKey, monthlyNote.trim())
+      setSuccess(t('reports.reflectionSaved'))
+    } catch {
+      setError(t('reports.reflectionSaveError'))
+    } finally {
+      setNoteSaving(false)
+    }
   }
 
   const subjectById = new Map(
@@ -325,13 +364,39 @@ export default function ReportsPage({ onNavigate }: ReportsPageProps) {
         )
       })
 
+      let contentStartY = 59
+      if (monthlyNote.trim()) {
+        const noteLines = pdf.splitTextToSize(monthlyNote.trim(), pageWidth - margin * 2 - 10) as string[]
+        const noteBoxHeight = Math.max(17, noteLines.length * 4.2 + 10)
+        if (contentStartY + noteBoxHeight > pageHeight - 20) {
+          pdf.addPage()
+          contentStartY = 18
+        }
+        pdf.setFont('Roboto', 'bold')
+        pdf.setFontSize(10)
+        pdf.setTextColor(23, 36, 56)
+        pdf.text(t('reports.monthlyReflection'), margin, contentStartY)
+        pdf.setDrawColor(225, 231, 226)
+        pdf.setFillColor(248, 250, 247)
+        pdf.roundedRect(margin, contentStartY + 3, pageWidth - margin * 2, noteBoxHeight, 2, 2, 'FD')
+        pdf.setFont('Roboto', 'normal')
+        pdf.setFontSize(8.5)
+        pdf.setTextColor(55, 65, 75)
+        pdf.text(noteLines, margin + 5, contentStartY + 10)
+        contentStartY += noteBoxHeight + 10
+      }
+
+      if (contentStartY > pageHeight - 35) {
+        pdf.addPage()
+        contentStartY = 18
+      }
       pdf.setFont('Roboto', 'bold')
       pdf.setFontSize(11)
       pdf.setTextColor(23, 36, 56)
-      pdf.text(t('reports.subjectSummary'), margin, 59)
+      pdf.text(t('reports.subjectSummary'), margin, contentStartY)
 
       autoTable(pdf, {
-        startY: 63,
+        startY: contentStartY + 4,
         margin: { left: margin, right: margin, bottom: 17 },
         tableWidth: 132,
         head: [[t('reports.subject'), t('reports.category'), t('reports.questions')]],
@@ -368,9 +433,43 @@ export default function ReportsPage({ onNavigate }: ReportsPageProps) {
       const pdfWithTable = pdf as jsPDF & {
         lastAutoTable?: { finalY: number }
       }
-      const summaryBottom = pdfWithTable.lastAutoTable?.finalY ?? 80
-      const detailsHeadingY = summaryBottom + 10
+      const summaryBottom = pdfWithTable.lastAutoTable?.finalY ?? contentStartY + 24
+      let sectionBottom = summaryBottom
 
+      if (yksExams.length > 0) {
+        let yksHeadingY = sectionBottom + 9
+        if (yksHeadingY > pageHeight - 28) {
+          pdf.addPage()
+          yksHeadingY = 18
+        }
+        pdf.setFont('Roboto', 'bold')
+        pdf.setFontSize(11)
+        pdf.setTextColor(23, 36, 56)
+        pdf.text(t('reports.yksResults'), margin, yksHeadingY)
+        autoTable(pdf, {
+          startY: yksHeadingY + 4,
+          margin: { left: margin, right: margin, bottom: 17 },
+          head: [[t('reports.date'), t('reports.mockName'), t('reports.tytNet'), t('reports.aytNet'), t('reports.ydtNet')]],
+          body: yksExams.map((exam) => [
+            dateLabel(exam.date, language),
+            exam.name,
+            exam.includedTests.includes('TYT') ? formatNetScore(getYksTestNet(exam, 'TYT'), language) : '—',
+            exam.includedTests.includes('AYT') ? formatNetScore(getYksTestNet(exam, 'AYT'), language) : '—',
+            exam.includedTests.includes('YDT') ? formatNetScore(getYksTestNet(exam, 'YDT'), language) : '—',
+          ]),
+          theme: 'striped',
+          styles: { font: 'Roboto', fontSize: 8, cellPadding: 2.5, textColor: [45, 55, 65], lineColor: [225, 231, 226], lineWidth: 0.15 },
+          headStyles: { font: 'Roboto', fontStyle: 'bold', fillColor: [23, 36, 56], textColor: [255, 255, 255] },
+          alternateRowStyles: { fillColor: [247, 249, 247] },
+        })
+        sectionBottom = pdfWithTable.lastAutoTable?.finalY ?? yksHeadingY + 22
+      }
+
+      let detailsHeadingY = sectionBottom + 10
+      if (detailsHeadingY > pageHeight - 24) {
+        pdf.addPage()
+        detailsHeadingY = 18
+      }
       pdf.setFont('Roboto', 'bold')
       pdf.setFontSize(11)
       pdf.setTextColor(23, 36, 56)
@@ -480,8 +579,9 @@ export default function ReportsPage({ onNavigate }: ReportsPageProps) {
         })
       }
 
-      pdf.save(`${language === 'tr' ? 'calisma-raporu' : 'study-report'}-${startDate}-${endDate}.pdf`)
-      setSuccess(t('reports.pdfSuccess'))
+      const fileName = `${language === 'tr' ? 'calisma-raporu' : 'study-report'}-${startDate}-${endDate}.pdf`
+      const savedPath = await saveStudyTrackerFile(pdf.output('blob'), fileName, 'Raporlar')
+      setSuccess(savedPath ? `${t('reports.pdfSuccess')}\n${savedPath}` : t('reports.pdfSuccess'))
     } catch (caught) {
       setError(errorMessage(caught, t('reports.genericError')))
     } finally {
@@ -512,7 +612,7 @@ export default function ReportsPage({ onNavigate }: ReportsPageProps) {
       {success && (
         <div
           role="status"
-          className="rounded-xl border border-[#d5e5d8] bg-[#eef5ef] px-4 py-3 text-sm text-[#315b3d]"
+          className="whitespace-pre-line break-all rounded-xl border border-[#d5e5d8] bg-[#eef5ef] px-4 py-3 text-sm text-[#315b3d]"
         >
           {success}
         </div>
@@ -600,7 +700,7 @@ export default function ReportsPage({ onNavigate }: ReportsPageProps) {
             disabled={loading || generating || !validRange}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#244b38] px-4 py-3 text-xs font-semibold text-white transition-colors hover:bg-[#193b2a] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Download size={16} />
+            <Save size={16} />
             {generating ? t('reports.generating') : t('reports.downloadPdf')}
           </button>
 
@@ -621,6 +721,34 @@ export default function ReportsPage({ onNavigate }: ReportsPageProps) {
         </div>
       </section>
 
+      {noteMonthKey && (
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6">
+          <div className="flex items-start gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#f4eee8] text-[#9a7058]">
+              <FileText size={19} />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">{t('reports.monthlyReflection')}</h3>
+              <p className="mt-1 text-xs leading-5 text-slate-500">{t('reports.monthlyReflectionDescription')}</p>
+            </div>
+          </div>
+          <textarea
+            value={monthlyNote}
+            onChange={(event) => setMonthlyNote(event.target.value)}
+            maxLength={3000}
+            rows={5}
+            placeholder={t('reports.monthlyReflectionPlaceholder')}
+            className={`${inputClass} mt-4 min-h-[120px] resize-y leading-6`}
+          />
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-[11px] text-slate-400">{t('reports.reflectionIncluded')} · {monthlyNote.length}/3000</p>
+            <button type="button" onClick={() => void saveMonthlyNote()} disabled={noteSaving || loading} className="inline-flex items-center gap-2 rounded-xl bg-[#244b38] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#193b2a] disabled:cursor-not-allowed disabled:opacity-50">
+              <Save size={14} />{noteSaving ? t('reports.savingReflection') : t('reports.saveReflection')}
+            </button>
+          </div>
+        </section>
+      )}
+
       <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white">
         <div className="border-b border-slate-100 px-5 py-4 sm:px-6">
           <p className="text-[10px] font-semibold tracking-[0.15em] text-slate-400">
@@ -631,6 +759,13 @@ export default function ReportsPage({ onNavigate }: ReportsPageProps) {
           </h3>
           <p className="mt-1 text-xs text-slate-500">{rangeDescription}</p>
         </div>
+
+        {monthlyNote.trim() && (
+          <div className="mx-4 mt-4 rounded-xl border border-[#e7e0d8] bg-[#fbf8f4] p-4 sm:mx-6">
+            <h4 className="text-xs font-semibold text-slate-800">{t('reports.monthlyReflection')}</h4>
+            <p className="mt-2 whitespace-pre-wrap text-xs leading-6 text-slate-600">{monthlyNote}</p>
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-4 sm:p-6">
           {[
@@ -686,6 +821,41 @@ export default function ReportsPage({ onNavigate }: ReportsPageProps) {
               </table>
             </div>
           )}
+
+          <div className="mt-7">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <h4 className="text-sm font-semibold text-slate-900">{t('reports.yksResults')}</h4>
+              <span className="text-[11px] text-slate-400">{yksExams.length} {t('yks.mockCountUnit')}</span>
+            </div>
+            {yksExams.length === 0 ? (
+              <p className="mt-3 rounded-xl border border-dashed border-slate-200 p-5 text-center text-xs text-slate-500">{t('reports.noYksResults')}</p>
+            ) : (
+              <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200">
+                <table className="w-full min-w-[620px] text-left text-xs">
+                  <thead className="bg-[#172438] text-white">
+                    <tr>
+                      <th className="px-4 py-3 font-medium">{t('reports.date')}</th>
+                      <th className="px-4 py-3 font-medium">{t('reports.mockName')}</th>
+                      <th className="px-4 py-3 text-right font-medium">{t('reports.tytNet')}</th>
+                      <th className="px-4 py-3 text-right font-medium">{t('reports.aytNet')}</th>
+                      <th className="px-4 py-3 text-right font-medium">{t('reports.ydtNet')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {yksExams.map((exam) => (
+                      <tr key={exam.id}>
+                        <td className="whitespace-nowrap px-4 py-3 text-slate-600">{dateLabel(exam.date, language)}</td>
+                        <td className="px-4 py-3 font-medium text-slate-800">{exam.name}</td>
+                        <td className="px-4 py-3 text-right tabular-nums text-slate-700">{exam.includedTests.includes('TYT') ? formatNetScore(getYksTestNet(exam, 'TYT'), language) : '—'}</td>
+                        <td className="px-4 py-3 text-right tabular-nums text-slate-700">{exam.includedTests.includes('AYT') ? formatNetScore(getYksTestNet(exam, 'AYT'), language) : '—'}</td>
+                        <td className="px-4 py-3 text-right tabular-nums text-slate-700">{exam.includedTests.includes('YDT') ? formatNetScore(getYksTestNet(exam, 'YDT'), language) : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
 
           <div className="mt-6 flex flex-wrap items-end justify-between gap-2">
             <div>

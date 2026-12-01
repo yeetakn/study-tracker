@@ -3,25 +3,34 @@ import {
   type Language,
   type TranslationKey,
 } from './localization/i18n'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { seedDefaultYksCurriculum } from './services/yksCurriculum'
 import type { LucideIcon } from 'lucide-react'
 import ReportsPage from './pages/ReportsPage'
 import SettingsPage from './pages/SettingsPage'
 import OverviewPage from './pages/OverviewPage'
 import CalendarPage from './pages/CalendarPage'
+import SchedulePage from './pages/SchedulePage'
+import PomodoroPage from './pages/PomodoroPage'
+import TopicsPage from './pages/TopicsPage'
+import YksPage from './pages/YksPage'
 import {
   ArrowRight,
   BookOpen,
   CalendarDays,
+  CalendarClock,
   ChevronRight,
   FileText,
   LayoutDashboard,
+  ListChecks,
   Settings,
+  Timer,
+  GraduationCap,
 } from 'lucide-react'
 
 
 
-type PageId = 'overview' | 'calendar' | 'reports' | 'settings'
+type PageId = 'overview' | 'calendar' | 'topics' | 'yks' | 'pomodoro' | 'schedule' | 'reports' | 'settings'
 
 type NavigationItem = {
   id: PageId
@@ -32,6 +41,10 @@ type NavigationItem = {
 const navigation: NavigationItem[] = [
   { id: 'overview', labelKey: 'app.nav.overview', icon: LayoutDashboard },
   { id: 'calendar', labelKey: 'app.nav.calendar', icon: CalendarDays },
+  { id: 'topics', labelKey: 'app.nav.topics', icon: ListChecks },
+  { id: 'yks', labelKey: 'app.nav.yks', icon: GraduationCap },
+  { id: 'pomodoro', labelKey: 'app.nav.pomodoro', icon: Timer },
+  { id: 'schedule', labelKey: 'app.nav.schedule', icon: CalendarClock },
   { id: 'reports', labelKey: 'app.nav.reports', icon: FileText },
   { id: 'settings', labelKey: 'app.nav.settings', icon: Settings },
 ]
@@ -39,6 +52,10 @@ const navigation: NavigationItem[] = [
 const pageDescriptions: Record<PageId, TranslationKey> = {
   overview: 'app.desc.overview',
   calendar: 'app.desc.calendar',
+  topics: 'app.desc.topics',
+  yks: 'app.desc.yks',
+  pomodoro: 'app.desc.pomodoro',
+  schedule: 'app.desc.schedule',
   reports: 'app.desc.reports',
   settings: 'app.desc.settings',
 }
@@ -66,7 +83,7 @@ function Sidebar({
   const { t } = useI18n()
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-[264px] flex-col bg-[#172438] text-white lg:flex">
+    <aside className="app-sidebar fixed inset-y-0 left-0 z-30 hidden w-[264px] flex-col text-white lg:flex">
       <div className="flex items-center gap-3 px-6 py-7">
         <div className="flex size-11 items-center justify-center rounded-2xl bg-[#d8e9dc] text-[#264b3a]">
           <BookOpen size={23} strokeWidth={1.9} />
@@ -76,18 +93,12 @@ function Sidebar({
           <p className="text-[17px] font-semibold tracking-tight">
             Çalışma Defteri
           </p>
-          <p className="mt-0.5 text-[10px] font-semibold tracking-[0.2em] text-slate-400">
-            DERS TAKİP ALANI
-          </p>
         </div>
       </div>
 
       <div className="mx-5 h-px bg-white/10" />
 
       <nav className="flex-1 space-y-1 px-3 py-7" aria-label="Ana menü">
-        <p className="mb-3 px-3 text-[10px] font-semibold tracking-[0.18em] text-slate-500">
-          ÇALIŞMA ALANI
-        </p>
 
         {navigation.map((item) => {
           const Icon = item.icon
@@ -101,15 +112,18 @@ function Sidebar({
               aria-current={isActive ? 'page' : undefined}
               className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[13px] font-medium transition-colors ${
                 isActive
-                  ? 'bg-[#dcebe0] text-[#244b38]'
-                  : 'text-slate-300 hover:bg-white/[0.07] hover:text-white'
+                  ? 'app-sidebar-link-active'
+                  : 'text-slate-300 hover:text-white'
               }`}
             >
               <Icon size={18} strokeWidth={1.8} />
               <span>{t(item.labelKey)}</span>
 
               {isActive && (
-                <ChevronRight className="ml-auto" size={16} />
+                <span className="ml-auto flex items-center gap-2">
+                  <span className="app-sidebar-active-marker h-4 w-0.5 rounded-full" />
+                  <ChevronRight size={16} />
+                </span>
               )}
             </button>
           )
@@ -117,26 +131,7 @@ function Sidebar({
       </nav>
 
       <div className="mx-5 h-px bg-white/10" />
-
-      <div className="px-6 py-5">
-        <div className="flex items-start gap-3">
-          <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-[#c9dfce]">
-            <BookOpen size={16} />
-          </div>
-          <div>
-            <p className="text-xs font-medium text-slate-200">
-              Sed vitae discimus.
-            </p>
-            <p className="mt-1 text-[11px] leading-5 text-slate-400">
-              Hayat için öğreniyoruz.
-            </p>
-          </div>
-        </div>
-
-        <p className="mt-7 text-[10px] text-slate-500">
-          Çalışma Defteri · v1.0.0
-        </p>
-      </div>
+      <div className="px-6 py-4 text-[10px] text-slate-500">v1.0.0</div>
     </aside>
   )
 }
@@ -152,7 +147,7 @@ function MobileNavigation({
   return (
     <div className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
       <div className="mb-3 flex items-center gap-2.5">
-        <div className="flex size-9 items-center justify-center rounded-xl bg-[#172438] text-[#d8e9dc]">
+        <div className="app-sidebar-logo flex size-9 items-center justify-center rounded-xl text-[#d8e9dc]">
           <BookOpen size={19} />
         </div>
         <span className="font-semibold tracking-tight text-slate-900">
@@ -176,8 +171,8 @@ function MobileNavigation({
               aria-current={isActive ? 'page' : undefined}
               className={`flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium ${
                 isActive
-                  ? 'bg-[#e1eee4] text-[#244b38]'
-                  : 'text-slate-600 hover:bg-slate-100'
+                  ? 'app-mobile-nav-active'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <Icon size={15} />
@@ -255,6 +250,18 @@ function PlaceholderPage({
   if (page === 'calendar') {
     return <CalendarPage />
   }
+  if (page === 'topics') {
+    return <TopicsPage />
+  }
+  if (page === 'yks') {
+    return <YksPage />
+  }
+  if (page === 'schedule') {
+    return <SchedulePage />
+  }
+  if (page === 'pomodoro') {
+    return <PomodoroPage />
+  }
   if (page === 'settings') {
   return <SettingsPage />
   }
@@ -272,6 +279,10 @@ function PlaceholderPage({
   const details: Record<Exclude<PageId, 'overview'>, string> = {
     calendar:
       'Aylık takvim, tarih seçimi ve seçilen güne ait çalışma kayıtlarını bir sonraki aşamada burada oluşturacağız.',
+    topics: 'Derslerine ait konuları ekle, tamamladıklarını işaretle ve ilerlemeni takip et.',
+    yks: 'YKS denemelerini kaydet ve netlerini takip et.',
+    pomodoro: 'Odaklanma ve mola sürelerini yönet.',
+    schedule: 'Haftalık ders programını oluştur, düzenle ve dışa aktar.',
     reports:
       'Günlük, haftalık, aylık ve özel tarih aralıklı raporları burada hazırlayacağız.',
     settings:
@@ -310,10 +321,23 @@ function PlaceholderPage({
 function App() {
   const { t, language } = useI18n()
   const [activePage, setActivePage] = useState<PageId>('overview')
+  const [curriculumReady, setCurriculumReady] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    void seedDefaultYksCurriculum().catch(() => undefined).finally(() => {
+      if (!cancelled) setCurriculumReady(true)
+    })
+    return () => { cancelled = true }
+  }, [])
   const activeItem = navigation.find((item) => item.id === activePage)!
 
+  if (!curriculumReady) {
+    return <div className="flex min-h-screen items-center justify-center bg-[#f6f7f5] text-sm text-slate-500">Yükleniyor…</div>
+  }
+
   return (
-    <div className="min-h-screen bg-[#f6f7f5] text-slate-900">
+    <div className="app-main-shell min-h-screen bg-[#f6f7f5] text-slate-900">
       <Sidebar activePage={activePage} onNavigate={setActivePage} />
 
       <MobileNavigation
@@ -332,17 +356,9 @@ function App() {
               <h1 className="mt-1 text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
                 {t(activeItem.labelKey)}
               </h1>
-              <p className="mt-1 text-xs text-slate-500">
-                {t(pageDescriptions[activePage])}
-              </p>
             </div>
 
-            <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2">
-              <span className="size-2 rounded-full bg-[#77a585]" />
-              <span className="text-[11px] font-medium text-slate-600">
-                Kişisel çalışma alanı
-              </span>
-            </div>
+
           </div>
         </header>
 
@@ -356,11 +372,13 @@ function App() {
             />
           )}
 
-          <footer className="mt-10 border-t border-slate-200/80 py-5">
-            <p className="text-center text-[11px] text-slate-400">
-              Çalışma Defteri · Vivere Est Cogitare.
-            </p>
-          </footer>
+          {activePage !== 'pomodoro' && (
+            <div className="hidden" aria-hidden="true">
+              <PomodoroPage />
+            </div>
+          )}
+
+
         </div>
       </main>
     </div>

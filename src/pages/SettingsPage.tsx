@@ -4,12 +4,15 @@ import type { SubmitEvent } from 'react'
 import {
   BookOpen,
   Check,
-  Download,
+  Save,
   FolderPlus,
   Pencil,
   Plus,
   Settings,
   Trash2,
+  Moon,
+  Sun,
+  Palette,
   Upload,
   X,
 } from 'lucide-react'
@@ -29,6 +32,10 @@ import {
 import type { Category, Subject } from '../types/study'
 import { downloadBackup, readBackupFile } from '../services/backup'
 import type { BackupImportResult } from '../types/backup'
+import { ACCENT_PALETTE, useAppearance } from '../appearance/AppearanceContext'
+import { isSqliteRuntime } from '../db/sqliteAdapter'
+import type { AccentName, ThemeMode } from '../appearance/AppearanceContext'
+import { DEFAULT_YKS_COURSES, seedDefaultYksCurriculum } from '../services/yksCurriculum'
 
 const inputClass =
   'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-[#789f82] focus:ring-2 focus:ring-[#789f82]/15'
@@ -43,10 +50,15 @@ function getErrorMessage(error: unknown) {
 
 export default function SettingsPage() {
   const { language, isLanguageLoaded, setLanguage, t } = useI18n()
+  const { theme, accent, setTheme, setAccent } = useAppearance()
   const tr = language === 'tr'
   const copy = {
-    pageTitle: tr ? 'Ayarlar ve veri yönetimi' : 'Settings and data management',
-    pageDescription: tr ? 'Kategorilerini ve derslerini kendine göre düzenle; yedeklerini güvenle yönet.' : 'Organize your categories and subjects, and manage your backups safely.',
+    appearance: tr ? 'Görünüm' : 'Appearance',
+    appearanceDescription: tr ? 'Uygulamanın temasını ve vurgu rengini kişiselleştir.' : 'Customize the app theme and accent color.',
+    theme: tr ? 'Tema' : 'Theme',
+    light: tr ? 'Açık' : 'Light',
+    dark: tr ? 'Koyu' : 'Dark',
+    accent: tr ? 'Aksan rengi' : 'Accent color',
     categories: tr ? 'Kategoriler' : 'Categories',
     categoriesDescription: tr ? 'Derslerini kendi oluşturduğun gruplara ayır. Herhangi bir kategori oluşturmak zorunlu değil.' : 'Group your subjects as you like. Creating categories is optional.',
     newCategory: tr ? 'Yeni kategori adı' : 'New category name',
@@ -67,19 +79,23 @@ export default function SettingsPage() {
     uncategorized: tr ? 'Kategorisiz' : 'Uncategorized',
     addSubject: tr ? 'Ders ekle' : 'Add subject',
     subjectsLoading: tr ? 'Dersler yükleniyor…' : 'Loading subjects…',
-    noSubjects: tr ? 'Henüz ders eklenmemiş. Kendi derslerini yukarıdan oluşturabilirsin; TYT/AYT veya başka bir programa bağlı kalman gerekmiyor.' : 'No subjects yet. Add your own above; you are not limited to any particular exam system.',
+    noSubjects: tr ? 'Henüz ders eklenmemiş. Varsayılan YKS dersleri ilk açılışta eklenir; istersen buradan kendi derslerini oluşturabilirsin.' : 'No subjects yet. Default YKS subjects are added on first launch; you can also add your own here.',
     backup: tr ? 'Veri yedekleme' : 'Data backup',
-    backupDescription: tr ? 'Kategorilerini, derslerini, çalışma kayıtlarını ve ayarlarını JSON dosyası olarak sakla veya bir yedeği geri yükle.' : 'Export your categories, subjects, study records, and settings to a JSON file, or restore a backup.',
-    busy: tr ? 'İşlem sürüyor…' : 'Working…', downloadBackup: tr ? 'JSON yedeği indir' : 'Download JSON backup',
+    backupDescription: isSqliteRuntime()
+      ? (tr ? 'JSON yedekleri işletim sisteminin Belgeler dizinindeki Study Tracker/Yedekler klasörüne kaydedilir. Tarayıcı sürümündeki IndexedDB verilerini buraya JSON yedeğiyle taşıyabilirsin. Masaüstü sürümü SQLite kullanır.' : 'JSON backups are saved under the OS-resolved Documents/Study Tracker/Backups folder. You can move browser IndexedDB data here using a JSON backup. The desktop app uses SQLite.')
+      : (tr ? 'Kategorilerini, derslerini, çalışma kayıtlarını ve ayarlarını JSON dosyası olarak sakla veya bir yedeği geri yükle.' : 'Export your categories, subjects, study records, and settings to a JSON file, or restore a backup.'),
+    busy: tr ? 'İşlem sürüyor…' : 'Working…', downloadBackup: tr ? 'JSON yedeğini kaydet' : 'Save JSON backup',
     restoreBackup: tr ? 'Yedekten geri yükle' : 'Restore from backup',
     dataSafety: tr ? 'Veri güvenliği:' : 'Data safety:',
-    dataSafetyDescription: tr ? 'Geri yükleme mevcut verilerini silmez. Aynı kimlikli çalışma kayıtları yeniden eklenmez. Uygulama, eski sürüm JSON yedeklerini de içe aktarabilir.' : 'Restoring does not delete existing data. Records with duplicate IDs are skipped. Older JSON backup formats are also supported.',
+    dataSafetyDescription: tr ? 'Geri yükleme mevcut verilerini silmez. Yinelenen çalışma kayıtları atlanır; konu listeleri ve tamamlanma durumları birleştirilir. Eski JSON yedekleri de desteklenir.' : 'Restoring does not delete existing data. Duplicate study records are skipped; topic lists and completion states are merged. Older JSON backup formats are also supported.',
     danger: tr ? 'Tehlikeli alan' : 'Danger zone',
-    dangerDescription: tr ? 'Bu işlem kategorileri, dersleri, çalışma kayıtlarını ve ayarları siler. Varsayılan ders veya kategori oluşturulmaz.' : 'This deletes categories, subjects, study records, and settings. No default subjects or categories will be created.',
+    dangerDescription: tr ? 'Çalışma geçmişin, deneme sonuçların, aylık notların ve kişisel ayarların silinir. Ardından varsayılan TYT, AYT ve YDT dersleri ile konu listeleri yeniden oluşturulur.' : 'Your study history, mock exam results, monthly notes, and personal settings are deleted. Default TYT, AYT, and YDT subjects and topic lists are then recreated.',
     irreversible: tr ? 'Bu işlem geri alınamaz. Önce JSON yedeği al.' : 'This action cannot be undone. Create a JSON backup first.',
     reset: tr ? 'Tüm verileri sıfırla' : 'Reset all data',
     localData: tr ? 'Yerel verilerin hakkında' : 'About your local data',
-    localDataDescription: tr ? 'Derslerin ve çalışma kayıtların bu tarayıcının IndexedDB depolamasında tutulur. Tarayıcı verilerini temizlemek kayıtlarını silebilir. Düzenli olarak yedek almanı öneririz.' : 'Your subjects and study records are stored in this browser’s IndexedDB. Clearing browser data may delete them. We recommend making regular backups.',
+    localDataDescription: isSqliteRuntime()
+      ? (tr ? 'Masaüstü sürümü verilerini cihazındaki SQLite veritabanında saklar. Veritabanı uygulama verileri klasöründedir. JSON yedeklerini düzenli olarak sakla.' : 'The desktop app stores data in a SQLite database on this device, in the app data folder. Keep regular JSON backups.')
+      : (tr ? 'Derslerin ve çalışma kayıtların bu tarayıcının IndexedDB depolamasında tutulur. Tarayıcı verilerini temizlemek kayıtlarını silebilir. Düzenli olarak yedek almanı öneririz.' : 'Your subjects and study records are stored in this browser’s IndexedDB. Clearing browser data may delete them. We recommend making regular backups.'),
   }
   const [categories, setCategories] = useState<Category[]>([])
   const [subjects, setSubjects] = useState<Subject[]>([])
@@ -266,8 +282,10 @@ export default function SettingsPage() {
     setError('')
     setMessage('')
     try {
-      await downloadBackup()
-      setMessage(tr ? 'JSON yedeği indirildi. Dosyayı güvenli bir yerde sakla.' : 'JSON backup downloaded. Store the file somewhere safe.')
+      const savedPath = await downloadBackup()
+      setMessage(savedPath
+        ? (tr ? `JSON yedeği kaydedildi: ${savedPath}` : `JSON backup saved: ${savedPath}`)
+        : (tr ? 'JSON yedeği tarayıcının kayıt konumuna kaydedildi.' : 'JSON backup was saved to the browser save location.'))
     } catch (caught) {
       setError(getErrorMessage(caught))
     } finally {
@@ -289,10 +307,16 @@ export default function SettingsPage() {
         `${tr ? 'Ders' : 'Subjects'}: ${backup.data.subjects.length}\n` +
         `${tr ? 'Çalışma kaydı' : 'Study records'}: ${backup.data.records.length}\n` +
         `${tr ? 'Ayar' : 'Settings'}: ${backup.data.settings.length}\n\n` +
-        (tr ? 'Mevcut verilerin silinmeyecek. Yeni veriler eklenecek; aynı kimlikli kayıtlar tekrar eklenmeyecek. Devam edilsin mi?' : 'Existing data will not be deleted. New data will be added; records with duplicate IDs will be skipped. Continue?'),
+        (tr ? 'Mevcut verilerin silinmeyecek. Yeni veriler eklenecek; aynı kimlikli kayıtlar tekrar eklenmeyecek. Konu ilerlemeleri birleştirilecek; yedekteki dil, tema ve aksan rengi de geri yüklenecek. Devam edilsin mi?' : 'Existing data will not be deleted. New data will be added; records with duplicate IDs will be skipped. Topic progress will be merged, and the backup language, theme, and accent will be restored. Continue?'),
       )
       if (!confirmed) return
       const result: BackupImportResult = await mergeBackupData(backup.data)
+      const restoredTheme = backup.data.settings.find((setting) => setting.key === 'ui.theme')?.value
+      const restoredAccent = backup.data.settings.find((setting) => setting.key === 'ui.accent')?.value
+      const restoredLanguage = backup.data.settings.find((setting) => setting.key === 'ui.language')?.value
+      if (restoredTheme === 'light' || restoredTheme === 'dark') await setTheme(restoredTheme)
+      if (ACCENT_PALETTE.some((item) => item.id === restoredAccent)) await setAccent(restoredAccent as AccentName)
+      if (restoredLanguage === 'tr' || restoredLanguage === 'en') await setLanguage(restoredLanguage)
       await refreshData()
       setMessage(
         tr ? `Yedek içe aktarıldı. ${result.categoriesAdded} kategori, ${result.subjectsAdded} ders ve ${result.recordsAdded} çalışma kaydı eklendi; ${result.recordsSkipped} yinelenen kayıt atlandı.` : `Backup imported. Added ${result.categoriesAdded} categories, ${result.subjectsAdded} subjects, and ${result.recordsAdded} study records; skipped ${result.recordsSkipped} duplicates.`,
@@ -306,7 +330,7 @@ export default function SettingsPage() {
 
   async function handleResetAllData() {
     const confirmed = window.confirm(
-      (tr ? 'DİKKAT: Bütün kategoriler, dersler, çalışma kayıtları ve uygulama ayarları silinecek.\n\nİşlem geri alınamaz. Önce JSON yedeği aldığından emin ol. Devam etmek istiyor musun?' : 'WARNING: All categories, subjects, study records, and app settings will be deleted.\n\nThis cannot be undone. Make sure you have a JSON backup first. Continue?'),
+      (tr ? 'DİKKAT: Çalışma kayıtların, deneme sonuçların, aylık notların ve kişisel ayarların silinecek. Varsayılan TYT, AYT ve YDT dersleri ile konu listeleri yeniden oluşturulacak.\n\nİşlem geri alınamaz. Önce JSON yedeği aldığından emin ol. Devam etmek istiyor musun?' : 'WARNING: Your study records, mock exam results, monthly notes, and personal settings will be deleted. Default TYT, AYT, and YDT subjects and topic lists will be recreated.\n\nThis cannot be undone. Make sure you have a JSON backup first. Continue?'),
     )
     if (!confirmed) return
     const confirmationText = window.prompt(tr ? 'Son onay için aşağıya tam olarak SIFIRLA yaz.' : 'For final confirmation, type RESET exactly below.')
@@ -320,12 +344,22 @@ export default function SettingsPage() {
     setMessage('')
     try {
       const deletedCount = await resetAllData()
+      // Rebuild the shipped starter curriculum after clearing the database.
+      // Do not write the seed marker directly: the seeder must create the
+      // categories, subjects and topic rows before marking itself complete.
+      await seedDefaultYksCurriculum({ force: true })
+      await setTheme('light')
+      await setAccent('green')
+      // Keep the currently selected interface language as the reset default.
+      await setLanguage(language)
       await refreshData()
       setNewCategoryName('')
       setNewSubjectName('')
       setEditingCategoryId(null)
       setEditingSubjectId(null)
-      setMessage(tr ? `Sıfırlama tamamlandı. ${deletedCount} çalışma kaydı silindi. Kategoriler ve dersler boş bırakıldı.` : `Reset complete. Deleted ${deletedCount} study records. Categories and subjects are now empty.`)
+      setMessage(tr
+        ? `Sıfırlama tamamlandı. ${deletedCount} çalışma kaydı silindi. ${DEFAULT_YKS_COURSES.length} varsayılan dersin ve konu listelerinin tamamı yeniden oluşturuldu.`
+        : `Reset complete. Deleted ${deletedCount} study records. All ${DEFAULT_YKS_COURSES.length} default subjects and their topic lists have been recreated.`)
     } catch (caught) {
       setError(getErrorMessage(caught))
     } finally {
@@ -336,16 +370,34 @@ export default function SettingsPage() {
   const categoryNameById = new Map(categories.map((category) => [category.id, category.name]))
 
   return (
-    <div className="space-y-7">
-      <section>
-        <h2 className="text-base font-semibold text-slate-900">{copy.pageTitle}</h2>
-        <p className="mt-1 text-xs leading-5 text-slate-500">
-          {copy.pageDescription}
-        </p>
-      </section>
-
+    <div className="space-y-6">
       {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
       {message && <div role="status" className="rounded-xl border border-[#d5e5d8] bg-[#eef5ef] px-4 py-3 text-sm text-[#315b3d]">{message}</div>}
+
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6">
+        <div className="flex items-start gap-3">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#edf4ee] text-[#426b52]"><Palette size={19} /></div>
+          <div><h3 className="text-sm font-semibold text-slate-900">{copy.appearance}</h3><p className="mt-1 text-xs leading-5 text-slate-500">{copy.appearanceDescription}</p></div>
+        </div>
+        <div className="mt-5 grid gap-5 sm:grid-cols-2">
+          <div>
+            <p className="mb-2 text-xs font-medium text-slate-700">{copy.theme}</p>
+            <div className="flex gap-2">
+              {(['light', 'dark'] as ThemeMode[]).map((mode) => {
+                const active = theme === mode
+                const Icon = mode === 'light' ? Sun : Moon
+                return <button key={mode} type="button" onClick={() => void setTheme(mode)} className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${active ? 'border-[var(--accent-color)] bg-transparent text-[var(--accent-color)]' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}` } style={active ? { backgroundColor: 'color-mix(in srgb, var(--accent-color) 14%, transparent)' } : undefined}><Icon size={15} />{mode === 'light' ? copy.light : copy.dark}</button>
+              })}
+            </div>
+          </div>
+          <div>
+            <p className="mb-2 text-xs font-medium text-slate-700">{copy.accent}</p>
+            <div className="flex flex-wrap items-center gap-3">
+              {ACCENT_PALETTE.map((item) => <button key={item.id} type="button" onClick={() => void setAccent(item.id as AccentName)} aria-label={tr ? item.label : item.labelEn} aria-pressed={accent === item.id} title={tr ? item.label : item.labelEn} className={`flex size-9 items-center justify-center rounded-full border-2 transition ${accent === item.id ? 'scale-110 accent-swatch-selected' : 'border-transparent hover:scale-105'}`}><span className="size-6 rounded-full" style={{ backgroundColor: item.color }} /></button>)}
+            </div>
+          </div>
+        </div>
+      </section>
 
       <section className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6">
         <div className="flex items-start gap-3">
@@ -377,7 +429,7 @@ export default function SettingsPage() {
                     <button type="button" disabled={saving} onClick={() => void handleRenameCategory(category)} className={`${buttonClass} text-[#315b3d] hover:bg-[#edf4ee]`}><Check size={14} />{copy.save}</button>
                     <button type="button" onClick={() => { setEditingCategoryId(null); setEditingCategoryName('') }} className={`${buttonClass} text-slate-500 hover:bg-slate-100`}><X size={14} />{copy.cancel}</button>
                   </> : <>
-                    <button type="button" disabled={saving} onClick={() => { setEditingCategoryId(category.id); setEditingCategoryName(category.name); setError(''); setMessage('') }} className={`${buttonClass} text-slate-600 hover:bg-slate-100`}><Pencil size={14} />{copy.rename}</button>
+                    <button type="button" disabled={saving} onClick={() => { setEditingCategoryId(category.id); setEditingCategoryName(category.name); setError(''); setMessage('') }} className={`${buttonClass} settings-subject-action`}><Pencil size={14} />{copy.rename}</button>
                     <button type="button" disabled={saving} onClick={() => void handleDeleteCategory(category)} className={`${buttonClass} text-red-600 hover:bg-red-50`}><Trash2 size={14} />{copy.delete}</button>
                   </>}
                 </div>
@@ -437,19 +489,19 @@ export default function SettingsPage() {
         {loading ? <p className="mt-4 text-sm text-slate-500">{copy.subjectsLoading}</p> : subjects.length === 0 ? (
           <p className="mt-4 rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-xs leading-5 text-slate-500">{copy.noSubjects}</p>
         ) : (
-          <div className="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-200">
+          <div className="settings-subject-list mt-4 rounded-xl border border-slate-200">
             {subjects.map((subject) => {
               const editing = editingSubjectId === subject.id
               return (
-                <div key={subject.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                  <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-slate-50 text-slate-500"><BookOpen size={17} /></div>
+                <div key={subject.id} className="settings-subject-row flex flex-wrap items-center gap-3 px-4 py-3">
+                  <div className="settings-subject-icon flex size-9 shrink-0 items-center justify-center rounded-xl"><BookOpen size={17} /></div>
                   {editing ? <input aria-label={tr ? "Yeni ders adı" : "New subject name"} autoFocus value={editingSubjectName} onChange={(event) => setEditingSubjectName(event.target.value)} maxLength={80} className={`min-w-0 flex-1 ${inputClass}`} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void handleRenameSubject(subject) } if (event.key === 'Escape') setEditingSubjectId(null) }} /> : <div className="min-w-0 flex-1"><p className="break-words text-sm font-medium text-slate-800">{subject.name}</p><p className="mt-0.5 text-[11px] text-slate-500">{subject.categoryId ? categoryNameById.get(subject.categoryId) ?? copy.uncategorized : copy.uncategorized}</p></div>}
                   {!editing && <select aria-label={tr ? `${subject.name} kategorisi` : `${subject.name} category`} disabled={saving} value={subject.categoryId ?? ''} onChange={(event) => void handleMoveSubject(subject, event.target.value)} className="max-w-48 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-700"><option value="">{copy.uncategorized}</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select>}
                   {editing ? <>
                     <button type="button" disabled={saving} onClick={() => void handleRenameSubject(subject)} className={`${buttonClass} text-[#315b3d] hover:bg-[#edf4ee]`}><Check size={14} />{copy.save}</button>
                     <button type="button" onClick={() => { setEditingSubjectId(null); setEditingSubjectName('') }} className={`${buttonClass} text-slate-500 hover:bg-slate-100`}><X size={14} />{copy.cancel}</button>
                   </> : <>
-                    <button type="button" disabled={saving} onClick={() => { setEditingSubjectId(subject.id); setEditingSubjectName(subject.name); setError(''); setMessage('') }} className={`${buttonClass} text-slate-600 hover:bg-slate-100`}><Pencil size={14} />{copy.rename}</button>
+                    <button type="button" disabled={saving} onClick={() => { setEditingSubjectId(subject.id); setEditingSubjectName(subject.name); setError(''); setMessage('') }} className={`${buttonClass} settings-subject-action`}><Pencil size={14} />{copy.rename}</button>
                     <button type="button" disabled={saving} onClick={() => void handleDeleteSubject(subject)} className={`${buttonClass} text-red-600 hover:bg-red-50`}><Trash2 size={14} />{copy.delete}</button>
                   </>}
                 </div>
@@ -463,7 +515,7 @@ export default function SettingsPage() {
         <div className="flex items-start gap-3"><div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#edf4ee] text-[#426b52]"><Settings size={19} /></div><div><h3 className="text-sm font-semibold text-slate-900">{copy.backup}</h3><p className="mt-1 text-xs leading-5 text-slate-500">{copy.backupDescription}</p></div></div>
         <input ref={backupInputRef} type="file" accept=".json,application/json" className="hidden" onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void handleRestoreFile(file) }} />
         <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <button type="button" disabled={backupBusy || saving} onClick={() => void handleDownloadBackup()} className={`${buttonClass} bg-[#244b38] px-4 py-3 text-white hover:bg-[#193b2a]`}><Download size={16} />{backupBusy ? copy.busy : copy.downloadBackup}</button>
+          <button type="button" disabled={backupBusy || saving} onClick={() => void handleDownloadBackup()} className={`${buttonClass} bg-[#244b38] px-4 py-3 text-white hover:bg-[#193b2a]`}><Save size={16} />{backupBusy ? copy.busy : copy.downloadBackup}</button>
           <button type="button" disabled={backupBusy || saving} onClick={() => backupInputRef.current?.click()} className={`${buttonClass} border border-slate-200 bg-white px-4 py-3 text-slate-700 hover:bg-slate-50`}><Upload size={16} />{copy.restoreBackup}</button>
         </div>
         <div className="mt-4 rounded-xl bg-[#fafbf9] px-4 py-3"><p className="text-xs leading-5 text-slate-600"><strong>{copy.dataSafety}</strong> {copy.dataSafetyDescription}</p></div>

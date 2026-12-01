@@ -1,0 +1,67 @@
+@keyframes topic-strike-draw {
+  0% { width: 0; opacity: .35; }
+  65% { opacity: 1; }
+  100% { width: 100%; opacity: 1; }
+}
+
+@keyframes topic-completion-wash {
+  0% { background-color: #fff7f7; border-color: #fbcaca; }
+  55% { background-color: #fff0f1; border-color: #f0a4aa; }
+  100% { background-color: #fff1f2; border-color: #fecdd3; }
+}
+
+.topic-complete-text {
+  text-decoration: none;
+  transition: color 620ms cubic-bezier(.2,.75,.25,1);
+}
+
+.topic-complete-text::after {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 52%;
+  display: block;
+  width: 0;
+  height: 2px;
+  background: #e87986;
+  border-radius: 999px;
+  content: "";
+  opacity: 0;
+}
+
+.topic-complete-text.is-complete {
+  color: #d76d7c;
+}
+
+.topic-complete-text.is-complete::after {
+  width: 100%;
+  opacity: 1;
+}
+
+.topic-complete-text.animate-strike::after {
+  width: 0;
+  opacity: 0;
+  animation: topic-strike-draw 680ms cubic-bezier(.2,.72,.22,1) both;
+}
+
+.topic-row-completed {
+  transition: background-color 650ms ease, border-color 650ms ease;
+}
+
+.topic-row-just-completed {
+  animation: topic-completion-wash 760ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topic-row-just-completed { animation: none; }
+  .topic-complete-text,
+  .topic-complete-text.animate-strike::after { width: 100%; opacity: 1; transition: none; animation: none; }
+}
+
+.dark .topic-complete-text.is-complete { color: #e39aa4; }
+.dark .topic-complete-text::after { background: #e58c98; }
+@keyframes topic-completion-wash-dark {
+  0% { background-color: #30262a; border-color: #68444b; }
+  100% { background-color: #31262a; border-color: #5b3941; }
+}
+.dark .topic-row-just-completed { animation-name: topic-completion-wash-dark; }

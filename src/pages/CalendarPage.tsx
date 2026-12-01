@@ -26,6 +26,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import StudyRecordForm from '../components/StudyRecordForm'
+import { getStudyTopics } from '../services/topics'
 import {
   deleteStudyRecord,
   getStudyRecordsByDate,
@@ -39,6 +40,7 @@ import type {
   Subject,
   StudyRecord,
   StudyRecordDraft,
+  StudyTopic,
 } from '../types/study'
 
 function getDateLocale(language: Language) {
@@ -82,6 +84,7 @@ export default function CalendarPage() {
   const [selectedDate, setSelectedDate] = useState(() => new Date())
   const [subjects, setSubjects] = useState<Subject[]>([])
   const [categories, setCategories] = useState<Category[]>([])
+  const [topics, setTopics] = useState<StudyTopic[]>([])
   const [selectedRecords, setSelectedRecords] = useState<StudyRecord[]>([])
   const [monthRecords, setMonthRecords] = useState<StudyRecord[]>([])
   const [editingRecord, setEditingRecord] = useState<StudyRecord | undefined>()
@@ -111,10 +114,15 @@ export default function CalendarPage() {
 
     async function loadSubjects() {
       try {
-        const [result, loadedCategories] = await Promise.all([getSubjects(), getCategories()])
+        const [result, loadedCategories, loadedTopics] = await Promise.all([
+          getSubjects(),
+          getCategories(),
+          getStudyTopics(),
+        ])
         if (!cancelled) {
           setSubjects(result)
           setCategories(loadedCategories)
+          setTopics(loadedTopics)
         }
       } catch (caught) {
         if (!cancelled) setError(getErrorMessage(caught, t('calendar.genericError')))
@@ -354,8 +362,8 @@ export default function CalendarPage() {
                     selected
                       ? 'bg-[#172438] font-semibold text-white'
                       : inMonth
-                        ? 'text-slate-700 hover:bg-[#edf4ee]'
-                        : 'text-slate-300 hover:bg-slate-50',
+                        ? 'bg-slate-50/60 text-slate-700 hover:bg-[#edf4ee]'
+                        : 'bg-transparent text-slate-300 opacity-55 hover:bg-transparent',
                     today && !selected
                       ? 'font-semibold ring-1 ring-inset ring-[#8eb49a]'
                       : '',
@@ -365,7 +373,7 @@ export default function CalendarPage() {
                   {hasRecords && (
                     <span
                       aria-hidden="true"
-                      className={`absolute bottom-1 size-1 rounded-full ${
+                      className={`absolute bottom-2 h-1 w-4 rounded-full ${
                         selected ? 'bg-[#b9ddc0]' : 'bg-[#598565]'
                       }`}
                     />
@@ -393,7 +401,7 @@ export default function CalendarPage() {
               {t('calendar.today')}
             </div>
             <div className="flex items-center gap-2 text-[11px] text-slate-500">
-              <span className="size-2.5 rounded-full bg-[#598565]" />
+              <span className="h-1 w-4 rounded-full bg-[#598565]" />
               {t('calendar.dayWithRecords')}
             </div>
           </div>
@@ -551,6 +559,7 @@ export default function CalendarPage() {
               defaultDate={selectedDateKey}
               subjects={subjects}
               categories={categories}
+              topics={topics}
               initialRecord={editingRecord}
               onSave={handleSave}
               onCancel={() => {

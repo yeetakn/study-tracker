@@ -1,0 +1,16 @@
+[package]
+name = "calisma-defteri"
+version = "1.0.0"
+description = "Calisma Defteri desktop application"
+authors = ["OpenAI"]
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.37", features = ["bundled"] }
+notify-rust = "4"

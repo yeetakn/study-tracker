@@ -1,5 +1,7 @@
 # Study Tracker
 
+> **Documentation version: 1.1** — Covers both the web and Tauri desktop targets.
+
 A local-first web application for tracking study. Manage study sessions, organize subjects, review study history, and generate PDF reports.
 
 **Documentation:** [English](README.md) | [Türkçe](README.tr.md)
@@ -23,19 +25,24 @@ A local-first web application for tracking study. Manage study sessions, organiz
 
 ## Overview
 
-Study Tracker helps students record and review their study activities. The application runs in a web browser and stores data locally using IndexedDB.
+Study Tracker 1.1 helps students record study sessions, organize subjects and topic progress, track mock-exam results, and review study history. The web target uses browser IndexedDB; the Tauri desktop target uses SQLite through Rust.
 
-The current version does not require a user account, remote server, or cloud service.
+Both targets are local-first and do not require a user account, remote server, or cloud service.
 
 ## Features
 
 - Dashboard with study summaries and statistics
 - Study record creation, editing, and deletion
 - Calendar-based study history
+- Configurable Pomodoro timer with focus, short-break, and long-break phases
+- Daily and all-time focus-session statistics, sound alerts, and desktop notifications
+- Weekly schedule builder with recurring class meetings across selected days
+- Optional teacher and room details, plus per-class colors
+- Weekly schedule export as A4 landscape PDF, PNG, or print-ready page
 - User-defined categories and subjects
 - Reports for daily, weekly, biweekly, monthly, and custom date ranges
 - PDF report export
-- JSON data backup and restore
+- JSON data backup and restore, including weekly schedule and Pomodoro settings
 - Explicitly confirmed local data reset
 - Turkish and English interface localization
 - Automatic initial language selection based on browser language
@@ -241,17 +248,17 @@ The preview server is intended for local verification. It is not, by itself, a p
 
 ## Data Storage and Backups
 
-Study records and subject information are stored in the browser's IndexedDB database.
+In the web target, study records and subject information are stored in browser IndexedDB. In the desktop target, they are stored in SQLite in the Tauri application data directory.
 
-- Data is stored locally in the browser used to access the application.
-- The current version does not automatically synchronize data between devices or browsers.
+- Web data is local to the browser profile; desktop data is stored in SQLite in the Tauri application data directory.
+- There is no automatic synchronization between devices or between the web and desktop targets.
 - Clearing browser site data may permanently delete local records.
 - JSON backup and restore are available for transferring data.
 - Create a backup before resetting data, changing browsers, or moving to another device.
 
 After restoring a backup, verify that the expected records and subjects are present.
 
-**Data reset is destructive.** Use it only when you intend to clear the application's local data, and create a backup beforehand if the records matter.
+**Data reset is destructive.** It removes study records, mock-exam results, monthly notes, and personal settings, then recreates the 27 default TYT/AYT/YDT subjects across three categories with their starter topic lists. Create a backup beforehand if the records matter.
 
 ## Troubleshooting
 
@@ -309,3 +316,6 @@ Vite may warn when a generated JavaScript chunk exceeds its configured size thre
 - Data is not automatically shared across devices.
 
 For development, install Node.js and the project dependencies as described above.
+## Desktop version (Tauri + Rust + SQLite)
+
+The project supports two targets: the web version continues to use IndexedDB, while the Tauri desktop version stores data in SQLite through Rust. See [`README.desktop.tr.md`](README.desktop.tr.md) for desktop setup and the safe JSON-backup migration from browser IndexedDB.

@@ -6,6 +6,7 @@ import {
   getSubjects,
 } from '../db/database'
 import type { BackupPayload } from '../types/backup'
+import { saveStudyTrackerFile } from './fileSave'
 import type {
   AppSetting,
   Category,
@@ -219,7 +220,7 @@ function validateBackup(value: unknown): BackupPayload {
   }
 }
 
-export async function downloadBackup(): Promise<void> {
+export async function downloadBackup(): Promise<string | null> {
   const [categories, subjects, records, settings] = await Promise.all([
     getCategories(),
     getSubjects(),
@@ -227,25 +228,41 @@ export async function downloadBackup(): Promise<void> {
     getSettings(),
   ])
 
+  const createdAt = new Date().toISOString()
+  const backupSettings = [...settings]
+  const accentColor = getComputedStyle(document.documentElement)
+    .getPropertyValue('--accent-color').trim().toLowerCase()
+  const accentNameByColor: Record<string, string> = {
+    '#356a46': 'green',
+    '#355f9a': 'blue',
+    '#684b98': 'violet',
+    '#9a4e68': 'rose',
+    '#865619': 'amber',
+    '#26736c': 'teal',
+  }
+  const defaults: Array<{ key: string; value: string }> = [
+    { key: 'ui.theme', value: document.documentElement.classList.contains('dark') ? 'dark' : 'light' },
+    { key: 'ui.accent', value: accentNameByColor[accentColor] ?? 'green' },
+  ]
+  for (const fallback of defaults) {
+    if (!backupSettings.some((setting) => setting.key === fallback.key)) {
+      backupSettings.push({ ...fallback, updatedAt: createdAt })
+    }
+  }
+
   const backup: BackupPayload = {
     format: 'calisma-defteri-backup',
     backupVersion: 2,
     appVersion: '1.0.0',
-    createdAt: new Date().toISOString(),
-    data: { categories, subjects, records, settings },
+    createdAt,
+    data: { categories, subjects, records, settings: backupSettings },
   }
 
   const blob = new Blob([JSON.stringify(backup, null, 2)], {
     type: 'application/json;charset=utf-8',
   })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `calisma-defteri-yedek-${format(new Date(), 'yyyy-MM-dd')}.json`
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  const fileName = `calisma-defteri-yedek-${format(new Date(), 'yyyy-MM-dd-HHmm')}.json`
+  return saveStudyTrackerFile(blob, fileName, 'Yedekler')
 }
 
 export async function readBackupFile(file: File): Promise<BackupPayload> {

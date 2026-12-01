@@ -18,6 +18,7 @@ import { useI18n } from '../localization/i18n'
 import {
   getAllStudyRecords,
   getCategories,
+  getSettings,
   getSubjects,
 } from '../db/database'
 import type { Category, Subject, StudyRecord } from '../types/study'
@@ -112,6 +113,7 @@ export default function OverviewPage({
   const [records, setRecords] = useState<StudyRecord[]>([])
   const [subjects, setSubjects] = useState<Subject[]>([])
   const [categories, setCategories] = useState<Category[]>([])
+  const [todayFocusMinutes, setTodayFocusMinutes] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -123,16 +125,31 @@ export default function OverviewPage({
       setError('')
 
       try {
-        const [allRecords, allSubjects, allCategories] = await Promise.all([
+        const [allRecords, allSubjects, allCategories, allSettings] = await Promise.all([
           getAllStudyRecords(),
           getSubjects(),
           getCategories(),
+          getSettings(),
         ])
+
+        const timerValue = allSettings.find((setting) => setting.key === 'pomodoro.timer')?.value
+        let focusMinutes = 0
+        if (typeof timerValue === 'string') {
+          try {
+            const timer = JSON.parse(timerValue) as { todayKey?: unknown; focusMinutesToday?: unknown }
+            if (timer.todayKey === localDateKey(new Date()) && typeof timer.focusMinutesToday === 'number' && Number.isFinite(timer.focusMinutesToday)) {
+              focusMinutes = Math.max(0, Math.floor(timer.focusMinutesToday))
+            }
+          } catch {
+            focusMinutes = 0
+          }
+        }
 
         if (!cancelled) {
           setRecords(allRecords)
           setSubjects(allSubjects)
           setCategories(allCategories)
+          setTodayFocusMinutes(focusMinutes)
         }
       } catch (caught) {
         if (!cancelled) {
@@ -158,6 +175,12 @@ export default function OverviewPage({
   const monthStart = localDateKey(startOfMonth(today))
   const monthEnd = localDateKey(endOfMonth(today))
   const monthLabel = formatMonth(today, language)
+  const todayKey = localDateKey(today)
+  const todayRecords = records.filter((record) => record.date === todayKey)
+  const todayQuestionCount = todayRecords.reduce((sum, record) => sum + record.questionCount, 0)
+  const todayFocusLabel = todayFocusMinutes >= 60
+    ? `${Math.floor(todayFocusMinutes / 60)} ${language === 'tr' ? 'sa' : 'h'} ${todayFocusMinutes % 60} ${language === 'tr' ? 'dk' : 'min'}`
+    : `${todayFocusMinutes} ${language === 'tr' ? 'dk' : 'min'}`
 
   const monthRecords = records.filter(
     (record) => record.date >= monthStart && record.date <= monthEnd,
@@ -262,26 +285,46 @@ export default function OverviewPage({
 
   return (
     <div className="space-y-8">
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_10px_rgba(20,35,55,0.025)] sm:p-6">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <p className="text-[10px] font-semibold tracking-[0.16em] text-[var(--accent-text-color)]">{t('overview.dailyOverview')}</p>
+            <h2 className="mt-1 text-base font-semibold tracking-tight text-slate-900">{format(today, 'd MMMM yyyy', { locale: getDateLocale(language) })}</h2>
+          </div>
+          <button type="button" onClick={() => onNavigate('calendar')} className="text-xs font-semibold text-[var(--accent-text-color)] hover:underline">{t('overview.openCalendar')}</button>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+            <p className="text-[11px] text-slate-500">{t('overview.focusHoursToday')}</p>
+            <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">{loading ? '…' : todayFocusLabel}</p>
+            <p className="mt-1 text-[10px] text-slate-400">{t('overview.dailyFocusDescription')}</p>
+          </div>
+          <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+            <p className="text-[11px] text-slate-500">{t('overview.questionsToday')}</p>
+            <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">{loading ? '…' : todayQuestionCount.toLocaleString(getNumberLocale(language))}</p>
+            <p className="mt-1 text-[10px] text-slate-400">{t('overview.today')}</p>
+          </div>
+          <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+            <p className="text-[11px] text-slate-500">{t('overview.recordsToday')}</p>
+            <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">{loading ? '…' : todayRecords.length}</p>
+            <p className="mt-1 text-[10px] text-slate-400">{t('overview.studyRecords')}</p>
+          </div>
+        </div>
+      </section>
+
       <section className="relative overflow-hidden rounded-[24px] bg-[#172438] px-6 py-8 text-white sm:px-9 sm:py-10">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -right-12 -top-24 size-64 rounded-full border border-white/[0.07] sm:size-80"
         />
         <div className="relative max-w-xl">
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.07] px-3 py-1.5">
-            <span className="size-1.5 rounded-full bg-[#a7d0b1]" />
-            <span className="text-[10px] font-medium tracking-wide text-slate-200">
-              {t('overview.personalWorkspace')}
-            </span>
-          </div>
-
-          <h2 className="mt-5 text-2xl font-semibold leading-tight tracking-tight sm:text-[30px]">
-            Acta, non verba.
+          <h2 className="text-2xl font-semibold leading-tight tracking-tight sm:text-[30px]">
+            {monthLabel} {t('overview.monthSummary')}
           </h2>
 
           <p className="mt-3 max-w-lg text-[13px] leading-6 text-slate-300">
-            {monthLabel} {t('overview.monthSummary')}. {t('overview.monthDescription')}
-            </p>
+            {t('overview.monthDescription')}
+          </p>
 
           <button
             type="button"

@@ -1,0 +1,225 @@
+@font-face {
+  font-family: Helvetica;
+  src: url('/fonts/Helvetica.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Helvetica;
+  src: url('/fonts/Helvetica-Bold.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+.schedule-page {
+  font-family: Helvetica, Arial, sans-serif;
+}
+
+.schedule-print-grid {
+  display: grid;
+  width: 100%;
+  border-top: 1px solid #e3e7e3;
+  border-left: 1px solid #e3e7e3;
+}
+
+.schedule-day-heading {
+  display: flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  border-right: 1px solid #e3e7e3;
+  border-bottom: 1px solid #dfe4df;
+  background: var(--accent-soft-color, #f5f6f4);
+  color: var(--accent-text-color, #536057);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.schedule-time-heading {
+  background: var(--accent-soft-color, #f8f9f7);
+}
+
+.schedule-time-axis,
+.schedule-day-track {
+  position: relative;
+  border-right: 1px solid #e3e7e3;
+  border-bottom: 1px solid #e3e7e3;
+  background: #fff;
+}
+
+.schedule-time-axis {
+  background: #fafbf9;
+}
+
+.schedule-time-label {
+  position: absolute;
+  right: 7px;
+  z-index: 1;
+  color: #8a938b;
+  font-size: 9px;
+  line-height: 1;
+  white-space: nowrap;
+  transform: translateY(-50%);
+}
+
+.schedule-hour-line {
+  position: absolute;
+  z-index: 0;
+  right: 0;
+  left: 0;
+  border-top: 1px solid #e9ece9;
+  pointer-events: none;
+}
+
+.schedule-event {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-left: 4px solid;
+  border-radius: 8px;
+  padding: 5px 6px;
+  color: #344139;
+  box-shadow: 0 1px 2px rgb(22 34 28 / 5%);
+}
+
+.schedule-event-name {
+  overflow: hidden;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.schedule-event-time,
+.schedule-event-room {
+  overflow: hidden;
+  margin-top: 5px;
+  color: #566259;
+  font-size: 8px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+
+.dark .schedule-print-grid {
+  border-color: #3a3a3a;
+}
+.dark .schedule-day-heading {
+  border-color: #3a3a3a;
+  background: #292929;
+  color: #d0d0d0;
+}
+.dark .schedule-time-heading,
+.dark .schedule-time-axis {
+  background: #242424;
+}
+.dark .schedule-day-track {
+  background: #222222;
+}
+.dark .schedule-time-axis,
+.dark .schedule-day-track {
+  border-color: #3a3a3a;
+}
+.dark .schedule-hour-line {
+  border-top-color: #363636;
+}
+.dark .schedule-time-label {
+  color: #a5a5a5;
+}
+.dark .schedule-event {
+  border-left-color: var(--accent-color) !important;
+}
+
+@media (max-width: 640px) {
+  .schedule-day-heading {
+    min-height: 34px;
+    font-size: 10px;
+  }
+  .schedule-event {
+    padding: 4px 5px;
+  }
+  .schedule-event-name {
+    font-size: 9px;
+  }
+  .schedule-event-time,
+  .schedule-event-room {
+    margin-top: 4px;
+    font-size: 7px;
+  }
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 8mm;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .schedule-print-root,
+  .schedule-print-root * {
+    visibility: visible !important;
+  }
+
+  .schedule-print-root {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: white !important;
+  }
+
+  .schedule-print-heading {
+    padding: 0 0 5mm !important;
+  }
+
+  .schedule-print-scroll {
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
+  .schedule-print-grid {
+    min-width: 0 !important;
+    width: 100% !important;
+    break-inside: avoid;
+  }
+
+  .schedule-day-heading {
+    min-height: 8mm !important;
+    font-size: 8pt !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .schedule-time-label {
+    font-size: 6pt !important;
+  }
+
+  .schedule-event {
+    border-radius: 1.5mm !important;
+    padding: 1mm !important;
+    box-shadow: none !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .schedule-event-name {
+    font-size: 6pt !important;
+  }
+
+  .schedule-event-time,
+  .schedule-event-room {
+    margin-top: 1.2mm !important;
+    font-size: 5pt !important;
+  }
+}
