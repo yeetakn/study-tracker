@@ -4,8 +4,6 @@
 
 Çalışma oturumlarını kaydetmeye, kişisel ders ve kategorileri düzenlemeye, çalışma geçmişini incelemeye ve PDF raporları oluşturmaya yönelik yerelde çalışan bir çalışma takip uygulaması.
 
-**Dokümantasyon:** [English](README.md) | [Türkçe](README.tr.md)
-
 ## İçindekiler
 
 - [Genel Bakış](#genel-bakış)
