@@ -2,22 +2,12 @@
 
 Bu belge, Çalışma Defteri 1.1 masaüstü hedefini açıklar. Masaüstü sürümü mevcut React + TypeScript arayüzünü Tauri 2 içinde çalıştırır. Yerel masaüstü veritabanı Rust tarafında açılan SQLite veritabanıdır. Web sürümü IndexedDB kullanmaya devam eder.
 
-## CachyOS / Arch Linux gereksinimleri
+## Arch Linux gereksinimleri
 
 Tauri 2 için sistem kütüphaneleri:
 
 ```bash
-sudo pacman -S --needed \
-  webkit2gtk-4.1 \
-  base-devel \
-  curl \
-  wget \
-  file \
-  openssl \
-  appmenu-gtk-module \
-  libappindicator-gtk3 \
-  librsvg \
-  xdotool
+sudo pacman -S --needed webkit2gtk-4.1 base-devel curl wget file openssl appmenu-gtk-module libappindicator-gtk3 librsvg xdotool
 ```
 
 Rust toolchain kurulu değilse:
