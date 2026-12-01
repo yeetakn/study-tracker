@@ -1,136 +1,135 @@
-# Study Tracker
+# Çalışma Defteri
 
-> **Documentation version: 1.1** — Covers both the web and Tauri desktop targets.
+> **Dokümantasyon sürümü: 1.1** — Web ve Tauri masaüstü sürümünü kapsar.
 
-A local-first web application for tracking study. Manage study sessions, organize subjects, review study history, and generate PDF reports.
+Çalışma oturumlarını kaydetmeye, kişisel ders ve kategorileri düzenlemeye, çalışma geçmişini incelemeye ve PDF raporları oluşturmaya yönelik yerelde çalışan bir çalışma takip uygulaması.
 
-**Documentation:** [English](README.md) | [Türkçe](README.tr.md)
+**Dokümantasyon:** [English](README.md) | [Türkçe](README.tr.md)
 
-## Table of Contents
+## İçindekiler
 
-- [Overview](#overview)
-- [Features](#features)
-- [Technology Stack](#technology-stack)
-- [System Requirements](#system-requirements)
-- [Installation Guide](#installation-guide)
-  - [1. Install Node.js and npm](#1-install-nodejs-and-npm)
-  - [2. Obtain the Project](#2-obtain-the-project)
-  - [3. Open the Project Directory](#3-open-the-project-directory)
-  - [4. Install Dependencies](#4-install-dependencies)
-  - [5. Start the Application](#5-start-the-application)
-- [Available Commands](#available-commands)
-- [Data Storage and Backups](#data-storage-and-backups)
-- [Troubleshooting](#troubleshooting)
-- [Limitations](#limitations)
+- [Genel Bakış](#genel-bakış)
+- [Özellikler](#özellikler)
+- [Kullanılan Teknolojiler](#kullanılan-teknolojiler)
+- [Sistem Gereksinimleri](#sistem-gereksinimleri)
+- [Kurulum Rehberi](#kurulum-rehberi)
+  - [1. Node.js ve npm Kurulumu](#1-nodejs-ve-npm-kurulumu)
+  - [2. Proje Dosyalarını Edinme](#2-proje-dosyalarını-edinme)
+  - [3. Proje Klasörünü Açma](#3-proje-klasörünü-açma)
+  - [4. Bağımlılıkları Yükleme](#4-bağımlılıkları-yükleme)
+  - [5. Uygulamayı Başlatma](#5-uygulamayı-başlatma)
+- [Kullanılabilir Komutlar](#kullanılabilir-komutlar)
+- [Veri Depolama ve Yedekleme](#veri-depolama-ve-yedekleme)
+- [Sorun Giderme](#sorun-giderme)
+- [Sınırlamalar](#sınırlamalar)
 
-## Overview
+## Genel Bakış
 
-Study Tracker 1.1 helps students record study sessions, organize subjects and topic progress, track mock-exam results, and review study history. The web target uses browser IndexedDB; the Tauri desktop target uses SQLite through Rust.
+Çalışma Defteri 1.1, öğrencilerin çalışma oturumlarını kaydetmelerini, ders ve konu ilerlemelerini düzenlemelerini, deneme sonuçlarını takip etmelerini ve çalışma geçmişlerini incelemelerini sağlar. Web sürümü tarayıcıda IndexedDB; Tauri masaüstü sürümü ise Rust üzerinden SQLite kullanır.
 
-Both targets are local-first and do not require a user account, remote server, or cloud service.
+Her iki sürüm de yerel önceliklidir; kullanıcı hesabı, uzak sunucu veya bulut hizmeti zorunlu değildir.
 
-## Features
+## Özellikler
 
-- Dashboard with study summaries and statistics
-- Study record creation, editing, and deletion
-- Calendar-based study history
-- Configurable Pomodoro timer with focus, short-break, and long-break phases
-- Daily and all-time focus-session statistics, sound alerts, and desktop notifications
-- Weekly schedule builder with recurring class meetings across selected days
-- Optional teacher and room details, plus per-class colors
-- Weekly schedule export as A4 landscape PDF, PNG, or print-ready page
-- User-defined categories and subjects
-- Reports for daily, weekly, biweekly, monthly, and custom date ranges
-- PDF report export
-- JSON data backup and restore, including weekly schedule and Pomodoro settings
-- Explicitly confirmed local data reset
-- Turkish and English interface localization
-- Automatic initial language selection based on browser language
-- Persistent language preference
+- Çalışma özetlerini ve istatistikleri görüntüleme
+- Çalışma kaydı oluşturma, düzenleme ve silme
+- Takvim üzerinden çalışma geçmişini inceleme
+- Ayarlanabilir Pomodoro zamanlayıcısı (odak, kısa mola ve uzun mola)
+- Günlük ve toplam tamamlanan odak oturumu istatistikleri, sesli ve masaüstü bildirimleri
+- Haftanın günlerine göre tekrar eden ders saatleriyle haftalık program oluşturma
+- Program derslerine renk, öğretmen ve yer bilgisi ekleme
+- Haftalık programı A4 yatay PDF, PNG veya yazdırılabilir çıktı olarak dışa aktarma
+- Kişisel kategoriler ve dersleri oluşturma, düzenleme ve gruplama
+- Günlük, haftalık, iki haftalık, aylık ve özel tarih aralıklı raporlar
+- PDF raporu dışa aktarma
+- JSON formatında veri yedekleme ve geri yükleme (haftalık program ve Pomodoro ayarları da dahil)
+- Onay gerektiren yerel veri sıfırlama işlemi
+- Türkçe ve İngilizce arayüz desteği
+- Tarayıcı diline göre ilk dilin otomatik seçilmesi
+- Dil tercihinin kalıcı olarak saklanması
 
-## Technology Stack
+## Kullanılan Teknolojiler
 
-| Technology | Purpose |
+| Teknoloji | Kullanım amacı |
 |---|---|
-| React | User interface |
-| TypeScript | Static type checking |
-| Vite | Development server and production build |
-| Tailwind CSS | Styling |
-| IndexedDB | Local browser storage |
-| `idb` | IndexedDB API wrapper |
-| `jsPDF` | PDF generation |
-| `jspdf-autotable` | Tables in PDF reports |
-| `date-fns` | Date operations |
-| `lucide-react` | Icons |
+| React | Kullanıcı arayüzü |
+| TypeScript | Statik tür denetimi |
+| Vite | Geliştirme sunucusu ve üretim derlemesi |
+| Tailwind CSS | Arayüz stilleri |
+| IndexedDB | Tarayıcıda yerel veri depolama |
+| `idb` | IndexedDB API'si için yardımcı kütüphane |
+| `jsPDF` | PDF oluşturma |
+| `jspdf-autotable` | PDF raporlarında tablo oluşturma |
+| `date-fns` | Tarih işlemleri |
+| `lucide-react` | Simge kütüphanesi |
 
-## System Requirements
+## Sistem Gereksinimleri
 
-Required:
+Gerekli bileşenler:
 
-- A supported desktop operating system: Windows, Linux, or macOS
-- Node.js, preferably an active LTS release
-- npm, included with Node.js
-- A modern web browser
-- Internet access for downloading the project and installing dependencies
+- Windows, Linux veya macOS işletim sistemi
+- Node.js; etkin bir LTS sürümü önerilir
+- Node.js ile birlikte gelen npm
+- Güncel bir web tarayıcısı
+- Proje dosyalarını indirmek ve bağımlılıkları yüklemek için internet bağlantısı
 
-Git is optional if you download the project as a ZIP archive. It is required if you clone the repository using Git.
+Projeyi ZIP dosyası olarak indirirsen Git kurman gerekmez. Depoyu Git ile klonlamak istiyorsan Git gerekir.
 
-> **Important:** Node.js is a development and runtime tool required by the setup commands. It does not mean the application itself is Windows-specific. The current project runs in a browser and does not provide a standalone desktop installer.
+> **Önemli:** Node.js, kurulum komutlarının ihtiyaç duyduğu geliştirme aracıdır. Bu, uygulamanın Windows'a özel olduğu anlamına gelmez. Mevcut proje tarayıcıda çalışır ve bağımsız bir masaüstü kurulum dosyası sunmaz.
 
-## Installation Guide
+## Kurulum Rehberi
 
-### 1. Install Node.js and npm
+### 1. Node.js ve npm Kurulumu
 
-Node.js provides the JavaScript runtime used by the development tools. npm installs the project's dependencies.
+Node.js, geliştirme araçlarının kullandığı JavaScript çalışma ortamını sağlar. npm ise projenin bağımlılıklarını yükler.
 
-1. Visit the official Node.js website: https://nodejs.org/
-2. Download an active LTS release for your operating system.
-3. Run the installer and follow its instructions.
-4. Keep npm enabled in the installation options if prompted.
-5. Finish the installation.
-6. Close and reopen your terminal so the updated PATH can be detected.
+1. Resmî Node.js sitesini aç: https://nodejs.org/
+2. İşletim sistemine uygun, etkin bir LTS sürümünü indir.
+3. İndirdiğin kurulum dosyasını çalıştır.
+4. Kurulum adımlarını tamamla. Bir seçenek olarak sunuluyorsa npm bileşeninin kurulumda etkin olduğundan emin ol.
+5. Kurulum bittikten sonra terminali kapatıp yeniden aç.
 
-Verify the installation:
+Kurulumu doğrulamak için:
 
 ```bash
 node --version
 npm --version
 ```
 
-Both commands should print version numbers.
+Her iki komut da bir sürüm numarası göstermelidir.
 
-If either command is not recognized, restart the terminal. If the problem persists, check that Node.js is installed and that its installation directory is available through your system's PATH.
+Komutlardan biri tanınmıyorsa terminali yeniden aç. Sorun devam ederse Node.js kurulumunu ve sistemin PATH değişkenini kontrol et.
 
-### 2. Obtain the Project
+### 2. Proje Dosyalarını Edinme
 
-Choose one of the following methods.
+Aşağıdaki yöntemlerden birini kullan.
 
-**Option A — Download the source code**
+**Yöntem A — Kaynak kodunu ZIP olarak indirme**
 
-1. Open the project's GitHub repository in your browser.
-2. Select **Code**, then **Download ZIP**.
-3. Extract the downloaded archive.
-4. Locate the extracted project directory containing `package.json` and `package-lock.json`.
+1. Projenin GitHub deposunu tarayıcıda aç.
+2. **Code** menüsünden **Download ZIP** seçeneğine tıkla.
+3. İndirilen arşivi çıkart.
+4. `package.json` ve `package-lock.json` dosyalarının bulunduğu proje klasörünü bul.
 
-**Option B — Clone the repository**
+**Yöntem B — Git ile klonlama**
 
-Install Git from https://git-scm.com/ if necessary. Then run the following command, replacing the placeholder with the actual repository URL:
+Git kurulu değilse https://git-scm.com/ adresinden indirip kur.
+
+Ardından aşağıdaki komutu çalıştır. `<REPOSITORY_URL>` bölümünü gerçek GitHub depo adresiyle değiştir:
 
 ```bash
 git clone https://github.com/yeetakn/study-tracker.git
 ```
 
-Open the directory created by Git.
+Git'in oluşturduğu proje klasörüne gir.
 
-The project root is the directory containing `package.json`. All commands in this guide should be executed from that directory.
+### 3. Proje Klasörünü Açma
 
-### 3. Open the Project Directory
+Terminali projenin kök klasöründe aç.
 
-Open a terminal in the project root.
+Alternatif olarak proje klasörünü Visual Studio Code ile açıp **Terminal → New Terminal** seçeneğini kullanabilirsin.
 
-Alternatively, open the project folder in Visual Studio Code and select **Terminal → New Terminal**.
-
-Verify that the expected files are present:
+Aşağıdaki dosyaların bulunduğunu kontrol et:
 
 ```text
 package.json
@@ -141,74 +140,76 @@ src/
 public/
 ```
 
-The directory names may change as the project evolves, but `package.json` must be present before you install dependencies.
+Proje geliştikçe klasör yapısı değişebilir. Ancak bağımlılıkları yüklemeden önce kök dizinde `package.json` bulunmalıdır.
 
-### 4. Install Dependencies
+**Projenin kök dizini**, `package.json` dosyasının bulunduğu klasördür. Bu rehberdeki bütün komutları bu dizinde çalıştırmalısın.
 
-Run:
+### 4. Bağımlılıkları Yükleme
+
+Proje dizininde şu komutu çalıştır:
 
 ```bash
 npm ci
 ```
 
-`npm ci` installs the dependency versions recorded in `package-lock.json`. It is recommended for a clean and reproducible installation.
+`npm ci`, `package-lock.json` dosyasında belirtilen bağımlılık sürümlerini yükler. Tekrarlanabilir ve temiz bir kurulum için önerilen yöntemdir.
 
-If the lockfile is missing or intentionally needs to be regenerated, use:
+Kilit dosyası yoksa veya bilinçli olarak yeniden oluşturulması gerekiyorsa şu komutu kullanabilirsin:
 
 ```bash
 npm install
 ```
 
-Wait for npm to finish. If installation fails, review the terminal output before proceeding.
+npm işlemi tamamlanana kadar bekle. Kurulum başarısız olursa devam etmeden önce terminal çıktısını incele.
 
-Do not delete `package-lock.json` as a routine troubleshooting step. It helps keep dependency versions consistent.
+`package-lock.json` dosyasını rutin bir sorun giderme adımı olarak silme. Bu dosya, bağımlılık sürümlerinin tutarlı kalmasına yardımcı olur.
 
 #### Windows PowerShell
 
-If PowerShell blocks `npm.ps1` because of the current execution policy, use the Windows command shim:
+PowerShell, mevcut çalıştırma politikası nedeniyle `npm.ps1` dosyasını engelliyorsa Windows komut aracısını kullan:
 
 ```powershell
 npm.cmd ci
 ```
 
-If necessary, use `npm.cmd install` instead of `npm install`.
+Gerekirse `npm install` yerine `npm.cmd install` komutunu da kullanabilirsin.
 
-This workaround does not require changing the system's execution policy.
+Bu yöntem için sistemin çalıştırma politikasını değiştirmen gerekmez.
 
-### 5. Start the Application
+### 5. Uygulamayı Başlatma
 
-Start the Vite development server:
+Vite geliştirme sunucusunu başlat:
 
 ```bash
 npm run dev
 ```
 
-On Windows PowerShell, if needed:
+Windows PowerShell ortamında gerekirse:
 
 ```powershell
 npm.cmd run dev
 ```
 
-Wait until Vite displays a local URL. Open that URL in your browser. The default address is usually:
+Terminalde Vite tarafından gösterilen yerel adresi bekle ve bu adresi tarayıcıda aç. Varsayılan adres genellikle şöyledir:
 
 http://localhost:5173/
 
-Keep the terminal open while using the development server. Closing the terminal stops the server.
+Geliştirme sunucusunu kullanırken terminal açık kalmalıdır. Terminal kapatılırsa sunucu durur.
 
-To stop it manually, focus the terminal and press `Ctrl+C`.
+Sunucuyu elle durdurmak için terminali etkinleştirip `Ctrl+C` tuşlarına bas.
 
-## Available Commands
+## Kullanılabilir Komutlar
 
-Run these commands from the project root.
+Aşağıdaki komutları proje kök dizininde çalıştır.
 
-| Command | Description |
+| Komut | Açıklama |
 |---|---|
-| `npm run dev` | Starts the development server |
-| `npm run build` | Runs TypeScript project checks and creates a production build |
-| `npm run lint` | Runs ESLint |
-| `npm run preview` | Serves the production build locally for preview |
+| `npm run dev` | Geliştirme sunucusunu başlatır |
+| `npm run build` | TypeScript proje kontrollerini çalıştırır ve üretim derlemesini oluşturur |
+| `npm run lint` | ESLint denetimini çalıştırır |
+| `npm run preview` | Üretim derlemesini yerel ortamda önizler |
 
-Windows PowerShell alternatives:
+Windows PowerShell alternatifleri:
 
 ```powershell
 npm.cmd run dev
@@ -217,105 +218,110 @@ npm.cmd run lint
 npm.cmd run preview
 ```
 
-### Verify the Project
+### Projeyi Doğrulama
 
-Run the following checks before submitting changes or publishing an update:
+Değişiklik göndermeden veya yeni bir sürüm yayımlamadan önce şu kontrolleri çalıştır:
 
 ```bash
 npm run lint
 npm run build
 ```
 
-Both commands should finish without errors. A Vite bundle-size warning may still appear during the build; a warning is not necessarily a failed build.
+Her iki komut da hata vermeden tamamlanmalıdır. Vite derleme sırasında paket boyutuyla ilgili bir uyarı gösterebilir; bu uyarı tek başına derlemenin başarısız olduğu anlamına gelmez.
 
-### Production Build
+### Üretim Derlemesi
 
-To generate production assets:
+Üretim dosyalarını oluşturmak için:
 
 ```bash
 npm run build
 ```
 
-The output is written to the `dist/` directory.
+Çıktı dosyaları `dist/` dizinine yazılır.
 
-To preview those assets locally:
+Bu dosyaları yerel ortamda önizlemek için:
 
 ```bash
 npm run preview
 ```
 
-The preview server is intended for local verification. It is not, by itself, a production hosting service or a standalone installer.
+Önizleme sunucusu yerel doğrulama içindir. Tek başına bir barındırma hizmeti veya masaüstü kurulum paketi değildir.
 
-## Data Storage and Backups
+## Veri Depolama ve Yedekleme
 
-In the web target, study records and subject information are stored in browser IndexedDB. In the desktop target, they are stored in SQLite in the Tauri application data directory.
+Web sürümünde çalışma kayıtları ve ders bilgileri tarayıcının IndexedDB veritabanında; masaüstü sürümünde uygulama veri dizinindeki SQLite veritabanında saklanır.
 
-- Web data is local to the browser profile; desktop data is stored in SQLite in the Tauri application data directory.
-- There is no automatic synchronization between devices or between the web and desktop targets.
-- Clearing browser site data may permanently delete local records.
-- JSON backup and restore are available for transferring data.
-- Create a backup before resetting data, changing browsers, or moving to another device.
+- Web verileri, uygulamanın açıldığı tarayıcı profilinde yerel olarak tutulur; masaüstü verileri Tauri uygulama veri dizinindeki SQLite dosyasındadır.
+- Cihazlar veya web/masaüstü hedefleri arasında otomatik senkronizasyon yoktur.
+- Tarayıcının site verilerinin silinmesi, kayıtların kalıcı olarak kaybolmasına neden olabilir.
+- Verileri taşımak için JSON yedekleme ve geri yükleme özellikleri kullanılabilir.
+- Verileri sıfırlamadan, tarayıcı değiştirmeden veya başka bir cihaza geçmeden önce yedek al.
 
-After restoring a backup, verify that the expected records and subjects are present.
+Yedek geri yüklendikten sonra beklenen kayıtların ve derslerin mevcut olduğunu kontrol et.
 
-**Data reset is destructive.** It removes study records, mock-exam results, monthly notes, and personal settings, then recreates the 27 default TYT/AYT/YDT subjects across three categories with their starter topic lists. Create a backup beforehand if the records matter.
+**Veri sıfırlama işlemi geri alınamaz sonuçlar doğurabilir.** Çalışma kayıtlarını, deneme sonuçlarını, aylık notları ve kişisel ayarları siler; ardından 3 kategori altında 27 varsayılan TYT/AYT/YDT dersini ve başlangıç konu listelerini yeniden oluşturur. Kayıtların önemliyse önce yedek al.
 
-## Troubleshooting
+## Sorun Giderme
 
-### `node` or `npm` is not recognized
+### `node` veya `npm` komutu tanınmıyor
 
-- Verify that Node.js is installed.
-- Close and reopen the terminal.
-- Run `node --version` and `npm --version` again.
-- Check the system PATH if the commands remain unavailable.
+- Node.js'in kurulu olduğunu doğrula.
+- Terminali kapatıp yeniden aç.
+- `node --version` ve `npm --version` komutlarını yeniden çalıştır.
+- Sorun devam ediyorsa sistemin PATH değişkenini kontrol et.
 
-### PowerShell reports that `npm.ps1` cannot run
+### PowerShell, `npm.ps1` dosyasının çalışmasını engelliyor
 
-Use `npm.cmd` in place of `npm`. For example:
+`npm` yerine `npm.cmd` kullan:
 
 ```powershell
 npm.cmd ci
 npm.cmd run dev
 ```
 
-### Dependency installation fails
+### Bağımlılık kurulumu başarısız oluyor
 
-- Check your internet connection.
-- Confirm that the terminal is in the project root.
-- Review the first meaningful error in the npm output.
-- Confirm that your Node.js version is compatible with the project.
-- Retry `npm ci` after resolving the underlying issue.
+- İnternet bağlantısını kontrol et.
+- Terminalin proje kök dizininde olduğundan emin ol.
+- npm çıktısındaki ilk anlamlı hata mesajını incele.
+- Node.js sürümünün projeyle uyumlu olduğunu doğrula.
+- Temel sorunu çözdükten sonra `npm ci` komutunu yeniden çalıştır.
 
-### The local address does not open
+### Yerel adres açılmıyor
 
-- Confirm that Vite is still running in the terminal.
-- Open the exact URL displayed by Vite.
-- Check whether another application is using the same port.
-- Review any error reported by the development server.
+- Vite'ın terminalde hâlâ çalıştığını kontrol et.
+- Vite tarafından gösterilen tam adresi kullan.
+- Aynı portu kullanan başka bir uygulama olup olmadığını kontrol et.
+- Geliştirme sunucusunun hata mesajlarını incele.
 
-### Changes are not visible in the browser
+### Değişiklikler tarayıcıda görünmüyor
 
-- Confirm that the development server is running.
-- Check the browser console for runtime errors.
-- Refresh the page if necessary.
+- Geliştirme sunucusunun çalıştığını doğrula.
+- Tarayıcı konsolunda çalışma zamanı hatalarını kontrol et.
+- Gerekirse sayfayı yenile.
 
-### The build reports a large-chunk warning
+### Derleme sırasında büyük paket uyarısı çıkıyor
 
-Vite may warn when a generated JavaScript chunk exceeds its configured size threshold. This warning does not automatically mean that the build has failed. Review the build output and consider code splitting if startup performance needs improvement.
+Vite, oluşturulan JavaScript paketlerinden biri belirlenen boyut sınırını aştığında uyarı gösterebilir. Bu uyarı derlemenin otomatik olarak başarısız olduğu anlamına gelmez. Derleme çıktısını incele; başlangıç performansının iyileştirilmesi gerekiyorsa kod bölme yöntemlerini değerlendir.
 
-### Local data is missing
+### Yerel veriler görünmüyor
 
-- Confirm that you are using the same browser and browser profile.
-- Check whether browser site data was cleared.
-- Restore a previously exported JSON backup if available.
+- Aynı tarayıcıyı ve tarayıcı profilini kullandığını doğrula.
+- Tarayıcı site verilerinin silinip silinmediğini kontrol et.
+- Daha önce dışa aktardığın bir JSON yedeği varsa verileri geri yükle.
 
-## Limitations
+## Sınırlamalar
 
-- The current application is a browser-based web app.
-- Data is stored locally in browser storage.
-- Data is not automatically shared across devices.
+- Mevcut uygulama bir tarayıcı uygulamasıdır.
+- Veriler tarayıcının yerel depolama alanında saklanır.
+- Cihazlar arası senkronizasyon yok.
 
-For development, install Node.js and the project dependencies as described above.
-## Desktop version (Tauri + Rust + SQLite)
+Geliştirme ortamını kurmak için bu rehberdeki Node.js ve bağımlılık kurulum adımlarını uygula.
 
-The project supports two targets: the web version continues to use IndexedDB, while the Tauri desktop version stores data in SQLite through Rust. See [`README.desktop.tr.md`](README.desktop.tr.md) for desktop setup and the safe JSON-backup migration from browser IndexedDB.
+### Görünüm tercihleri
+
+Açık/koyu tema ve seçilen aksan rengi tarayıcıda saklanır. JSON yedeğinde `ui.theme` ve `ui.accent` ayarları da bulunur; yedek geri yüklendiğinde görünüm tercihleri de geri uygulanır. Koyu tema arka planları nötr koyu gri tonlarında kalır, arayüz vurguları seçilen aksan rengini kullanır.
+
+## Masaüstü sürümü (Tauri + Rust + SQLite)
+
+Bu proje artık iki çalışma hedefini destekler: web sürümü mevcut IndexedDB deposunu kullanır; Tauri masaüstü sürümü ise Rust üzerinden SQLite kullanır. Masaüstü kurulum, CachyOS/Arch Linux bağımlılıkları, çalıştırma ve IndexedDB JSON yedeğini SQLite'a taşıma adımları için [`README.desktop.tr.md`](README.desktop.tr.md) dosyasına bak.
