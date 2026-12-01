@@ -324,4 +324,4 @@ Açık/koyu tema ve seçilen aksan rengi tarayıcıda saklanır. JSON yedeğinde
 
 ## Masaüstü sürümü (Tauri + Rust + SQLite)
 
-Bu proje artık iki çalışma hedefini destekler: web sürümü mevcut IndexedDB deposunu kullanır; Tauri masaüstü sürümü ise Rust üzerinden SQLite kullanır. Masaüstü kurulum, CachyOS/Arch Linux bağımlılıkları, çalıştırma ve IndexedDB JSON yedeğini SQLite'a taşıma adımları için [`README.desktop.tr.md`](README.desktop.tr.md) dosyasına bak.
+Bu proje artık iki çalışma hedefini destekler: web sürümü mevcut IndexedDB deposunu kullanır; Tauri masaüstü sürümü ise Rust üzerinden SQLite kullanır. Masaüstü kurulum, CachyOS/Arch Linux bağımlılıkları, çalıştırma ve IndexedDB JSON yedeğini SQLite'a taşıma adımları için [`README.desktop.md`](README.desktop.md) dosyasına bak.
