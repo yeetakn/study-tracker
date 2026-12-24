@@ -1,56 +1,38 @@
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   endOfMonth,
   endOfWeek,
-  format,
   startOfMonth,
   startOfWeek,
   subDays,
 } from 'date-fns'
-import { enUS, tr } from 'date-fns/locale'
 import { useI18n } from '../localization/i18n'
 import { FileText, Printer, Save } from 'lucide-react'
-import { jsPDF } from 'jspdf'
-import autoTable from 'jspdf-autotable'
 import {
   getStudyRecordsForDateRange,
   getCategories,
+  getResources,
   getSubjects,
   getSettings,
   saveSetting,
 } from '../db/database'
 import type { Category, Subject, StudyRecord } from '../types/study'
+import type { Resource } from '../types/resource'
+import { summarizeRecords } from '../services/analytics'
 import { getYksMockExams, getYksTestNet, type YksMockExam } from '../services/yks'
-import { saveStudyTrackerFile } from '../services/fileSave'
+import { errorMessage } from '../utils/errors'
+import { dateKey, formatDateKeyDisplay } from '../utils/datetime'
+import { formatNet as formatNetScore } from '../utils/format'
+import TurkishDateInput from '../components/TurkishDateInput'
 
 type ReportType = 'daily' | 'weekly' | 'fortnightly' | 'monthly' | 'custom'
 
 const inputClass =
   'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-[#789f82] focus:ring-2 focus:ring-[#789f82]/15'
 
-function dateKey(date: Date) {
-  return format(date, 'yyyy-MM-dd')
-}
-
-function dateFromKey(value: string) {
-  const [year, month, day] = value.split('-').map(Number)
-  return new Date(year, month - 1, day, 12)
-}
-
 function dateLabel(value: string, language: 'tr' | 'en') {
-  return format(dateFromKey(value), 'd MMMM yyyy', { locale: language === 'tr' ? tr : enUS })
-}
-
-function errorMessage(error: unknown, fallback: string) {
-  return error instanceof Error ? error.message : fallback
-}
-
-function formatNetScore(value: number, language: 'tr' | 'en') {
-  return new Intl.NumberFormat(language === 'tr' ? 'tr-TR' : 'en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value)
+  return formatDateKeyDisplay(value, language)
 }
 
 function getPresetRange(type: ReportType, today = new Date()) {
@@ -92,44 +74,6 @@ function getReportTitle(type: ReportType, t: (key: import('../localization/i18n'
   return t(titles[type])
 }
 
-async function loadFontAsBase64(path: string): Promise<string> {
-  const response = await fetch(path)
-
-  if (!response.ok) {
-    throw new Error(
-      `Font dosyası yüklenemedi: ${path}. public/fonts klasörünü ve dosya adlarını kontrol et.`,
-    )
-  }
-
-  const buffer = await response.arrayBuffer()
-  const bytes = new Uint8Array(buffer)
-  const chunks: string[] = []
-  const chunkSize = 0x8000
-
-  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-    chunks.push(
-      String.fromCharCode(...bytes.subarray(offset, offset + chunkSize)),
-    )
-  }
-
-  return btoa(chunks.join(''))
-}
-
-async function registerUnicodeFonts(pdf: jsPDF) {
-  const fontDirectory = `${import.meta.env.BASE_URL}fonts/`
-
-  const [regularFont, boldFont] = await Promise.all([
-    loadFontAsBase64(`${fontDirectory}Roboto-Regular.ttf`),
-    loadFontAsBase64(`${fontDirectory}Roboto-Bold.ttf`),
-  ])
-
-  pdf.addFileToVFS('Roboto-Regular.ttf', regularFont)
-  pdf.addFont('Roboto-Regular.ttf', 'Roboto', 'normal')
-
-  pdf.addFileToVFS('Roboto-Bold.ttf', boldFont)
-  pdf.addFont('Roboto-Bold.ttf', 'Roboto', 'bold')
-}
-
 interface ReportsPageProps {
   onNavigate?: (page: 'calendar') => void
 }
@@ -147,6 +91,7 @@ export default function ReportsPage({ onNavigate }: ReportsPageProps) {
   const [records, setRecords] = useState<StudyRecord[]>([])
   const [subjects, setSubjects] = useState<Subject[]>([])
   const [categories, setCategories] = useState<Category[]>([])
+  const [resources, setResources] = useState<Resource[]>([])
   const [loading, setLoading] = useState(true)
   const [generating, setGenerating] = useState(false)
   const [error, setError] = useState('')
@@ -179,11 +124,12 @@ export default function ReportsPage({ onNavigate }: ReportsPageProps) {
       }
 
       try {
-        const [loadedRecords, loadedSubjects, loadedCategories, loadedYksExams, settings] = await Promise.all([
+        const [loadedRecords, loadedSubjects, loadedCategories, loadedYksExams, loadedResources, settings] = await Promise.all([
           getStudyRecordsForDateRange(startDate, endDate),
           getSubjects(),
           getCategories(),
           getYksMockExams(),
+          getResources(),
           getSettings(),
         ])
 
@@ -198,6 +144,7 @@ export default function ReportsPage({ onNavigate }: ReportsPageProps) {
         setRecords(loadedRecords)
         setSubjects(loadedSubjects)
         setCategories(loadedCategories)
+        setResources(loadedResources)
         setYksExams(loadedYksExams.filter((exam) => exam.date >= startDate && exam.date <= endDate).sort((a, b) => a.date.localeCompare(b.date)))
         const savedNote = noteMonthKey ? settings.find((setting) => setting.key === noteMonthKey)?.value : ''
         setMonthlyNote(typeof savedNote === 'string' ? savedNote : '')
@@ -252,30 +199,34 @@ export default function ReportsPage({ onNavigate }: ReportsPageProps) {
     }
   }
 
-  const subjectById = new Map(
-    subjects.map((subject) => [subject.id, subject]),
+  const subjectById = useMemo(
+    () => new Map(subjects.map((subject) => [subject.id, subject])),
+    [subjects],
   )
-  const categoryNameById = new Map(
-    categories.map((category) => [category.id, category.name]),
+  const categoryNameById = useMemo(
+    () => new Map(categories.map((category) => [category.id, category.name])),
+    [categories],
+  )
+  const resourceNameById = useMemo(
+    () => new Map(resources.map((resource) => [resource.id, resource.name])),
+    [resources],
   )
   const categoryLabelForSubject = (subject?: Subject) =>
     subject?.categoryId ? categoryNameById.get(subject.categoryId) ?? t('reports.uncategorized') : t('reports.uncategorized')
-  const activeStudyDayCount = new Set(records.map((record) => record.date)).size
+  const recordMetrics = useMemo(() => summarizeRecords(records), [records])
+  const activeStudyDayCount = recordMetrics.studyDays
+  const totalQuestions = recordMetrics.totalQuestions
 
-  const totalQuestions = records.reduce(
-    (sum, record) => sum + record.questionCount,
-    0,
-  )
-
-  const subjectSummary = subjects
-    .map((subject) => ({
-      subject,
-      questions: records
-        .filter((record) => record.subjectId === subject.id)
-        .reduce((sum, record) => sum + record.questionCount, 0),
-    }))
-    .filter((item) => item.questions > 0)
-    .sort((a, b) => b.questions - a.questions)
+  const subjectSummary = useMemo(() => {
+    const totals = new Map<string, number>()
+    for (const record of records) {
+      totals.set(record.subjectId, (totals.get(record.subjectId) ?? 0) + record.questionCount)
+    }
+    return subjects
+      .map((subject) => ({ subject, questions: totals.get(subject.id) ?? 0 }))
+      .filter((item) => item.questions > 0)
+      .sort((a, b) => b.questions - a.questions)
+  }, [records, subjects])
 
   const reportTitle = getReportTitle(reportType, t)
   const rangeDescription =
@@ -294,293 +245,22 @@ export default function ReportsPage({ onNavigate }: ReportsPageProps) {
     setSuccess('')
 
     try {
-      const pdf = new jsPDF({
-        orientation: 'landscape',
-        unit: 'mm',
-        format: 'a4',
-        compress: true,
+      const { exportReportPdf } = await import('../services/reportPdf')
+      const savedPath = await exportReportPdf({
+        reportTitle,
+        rangeDescription,
+        startDate,
+        endDate,
+        language,
+        records,
+        subjects,
+        categories,
+        resources,
+        yksExams,
+        monthlyNote,
+        includeNotes,
+        t,
       })
-
-      await registerUnicodeFonts(pdf)
-
-      const pageWidth = pdf.internal.pageSize.getWidth()
-      const pageHeight = pdf.internal.pageSize.getHeight()
-      const margin = 14
-      const generatedAt = format(new Date(), 'd MMMM yyyy, HH:mm', {
-        locale: language === 'tr' ? tr : enUS,
-      })
-
-      pdf.setProperties({
-        title: reportTitle,
-        subject: rangeDescription,
-        author: 'Çalışma Defteri',
-        creator: 'Çalışma Defteri',
-      })
-
-      pdf.setFont('Roboto', 'bold')
-      pdf.setFontSize(19)
-      pdf.setTextColor(23, 36, 56)
-      pdf.text(reportTitle, margin, 17)
-
-      pdf.setFont('Roboto', 'normal')
-      pdf.setFontSize(9)
-      pdf.setTextColor(95, 106, 119)
-      pdf.text(`${t('reports.dateRange')}: ${rangeDescription}`, margin, 24)
-      pdf.text(`${t('reports.generatedDate')}: ${generatedAt}`, pageWidth - margin, 24, {
-        align: 'right',
-      })
-
-      const metrics = [
-        { label: t('reports.totalQuestions'), value: totalQuestions },
-        { label: t('reports.subjectCount'), value: subjectSummary.length },
-        { label: t('reports.recordCount'), value: records.length },
-        { label: t('reports.studyDays'), value: activeStudyDayCount },
-      ]
-
-      const gap = 4
-      const cardY = 30
-      const cardHeight = 21
-      const cardWidth = (pageWidth - margin * 2 - gap * 3) / 4
-
-      metrics.forEach((metric, index) => {
-        const x = margin + index * (cardWidth + gap)
-
-        pdf.setDrawColor(225, 231, 226)
-        pdf.setFillColor(246, 248, 246)
-        pdf.roundedRect(x, cardY, cardWidth, cardHeight, 2, 2, 'FD')
-
-        pdf.setFont('Roboto', 'normal')
-        pdf.setFontSize(8)
-        pdf.setTextColor(95, 106, 119)
-        pdf.text(metric.label, x + 4, cardY + 7)
-
-        pdf.setFont('Roboto', 'bold')
-        pdf.setFontSize(14)
-        pdf.setTextColor(36, 75, 56)
-        pdf.text(
-          metric.value.toLocaleString(language === 'tr' ? 'tr-TR' : 'en-US'),
-          x + 4,
-          cardY + 16,
-        )
-      })
-
-      let contentStartY = 59
-      if (monthlyNote.trim()) {
-        const noteLines = pdf.splitTextToSize(monthlyNote.trim(), pageWidth - margin * 2 - 10) as string[]
-        const noteBoxHeight = Math.max(17, noteLines.length * 4.2 + 10)
-        if (contentStartY + noteBoxHeight > pageHeight - 20) {
-          pdf.addPage()
-          contentStartY = 18
-        }
-        pdf.setFont('Roboto', 'bold')
-        pdf.setFontSize(10)
-        pdf.setTextColor(23, 36, 56)
-        pdf.text(t('reports.monthlyReflection'), margin, contentStartY)
-        pdf.setDrawColor(225, 231, 226)
-        pdf.setFillColor(248, 250, 247)
-        pdf.roundedRect(margin, contentStartY + 3, pageWidth - margin * 2, noteBoxHeight, 2, 2, 'FD')
-        pdf.setFont('Roboto', 'normal')
-        pdf.setFontSize(8.5)
-        pdf.setTextColor(55, 65, 75)
-        pdf.text(noteLines, margin + 5, contentStartY + 10)
-        contentStartY += noteBoxHeight + 10
-      }
-
-      if (contentStartY > pageHeight - 35) {
-        pdf.addPage()
-        contentStartY = 18
-      }
-      pdf.setFont('Roboto', 'bold')
-      pdf.setFontSize(11)
-      pdf.setTextColor(23, 36, 56)
-      pdf.text(t('reports.subjectSummary'), margin, contentStartY)
-
-      autoTable(pdf, {
-        startY: contentStartY + 4,
-        margin: { left: margin, right: margin, bottom: 17 },
-        tableWidth: 132,
-        head: [[t('reports.subject'), t('reports.category'), t('reports.questions')]],
-        body: subjectSummary.length
-          ? subjectSummary.map(({ subject, questions }) => [
-              subject.name,
-              categoryLabelForSubject(subject),
-              questions.toLocaleString(language === 'tr' ? 'tr-TR' : 'en-US'),
-            ])
-          : [['—', '—', '0']],
-        theme: 'grid',
-        styles: {
-          font: 'Roboto',
-          fontSize: 8,
-          cellPadding: 2.3,
-          textColor: [45, 55, 65],
-          lineColor: [225, 231, 226],
-          lineWidth: 0.15,
-          overflow: 'linebreak',
-        },
-        headStyles: {
-          font: 'Roboto',
-          fontStyle: 'bold',
-          fillColor: [23, 36, 56],
-          textColor: [255, 255, 255],
-        },
-        columnStyles: {
-          0: { cellWidth: 64 },
-          1: { cellWidth: 30 },
-          2: { cellWidth: 30, halign: 'right' },
-        },
-      })
-
-      const pdfWithTable = pdf as jsPDF & {
-        lastAutoTable?: { finalY: number }
-      }
-      const summaryBottom = pdfWithTable.lastAutoTable?.finalY ?? contentStartY + 24
-      let sectionBottom = summaryBottom
-
-      if (yksExams.length > 0) {
-        let yksHeadingY = sectionBottom + 9
-        if (yksHeadingY > pageHeight - 28) {
-          pdf.addPage()
-          yksHeadingY = 18
-        }
-        pdf.setFont('Roboto', 'bold')
-        pdf.setFontSize(11)
-        pdf.setTextColor(23, 36, 56)
-        pdf.text(t('reports.yksResults'), margin, yksHeadingY)
-        autoTable(pdf, {
-          startY: yksHeadingY + 4,
-          margin: { left: margin, right: margin, bottom: 17 },
-          head: [[t('reports.date'), t('reports.mockName'), t('reports.tytNet'), t('reports.aytNet'), t('reports.ydtNet')]],
-          body: yksExams.map((exam) => [
-            dateLabel(exam.date, language),
-            exam.name,
-            exam.includedTests.includes('TYT') ? formatNetScore(getYksTestNet(exam, 'TYT'), language) : '—',
-            exam.includedTests.includes('AYT') ? formatNetScore(getYksTestNet(exam, 'AYT'), language) : '—',
-            exam.includedTests.includes('YDT') ? formatNetScore(getYksTestNet(exam, 'YDT'), language) : '—',
-          ]),
-          theme: 'striped',
-          styles: { font: 'Roboto', fontSize: 8, cellPadding: 2.5, textColor: [45, 55, 65], lineColor: [225, 231, 226], lineWidth: 0.15 },
-          headStyles: { font: 'Roboto', fontStyle: 'bold', fillColor: [23, 36, 56], textColor: [255, 255, 255] },
-          alternateRowStyles: { fillColor: [247, 249, 247] },
-        })
-        sectionBottom = pdfWithTable.lastAutoTable?.finalY ?? yksHeadingY + 22
-      }
-
-      let detailsHeadingY = sectionBottom + 10
-      if (detailsHeadingY > pageHeight - 24) {
-        pdf.addPage()
-        detailsHeadingY = 18
-      }
-      pdf.setFont('Roboto', 'bold')
-      pdf.setFontSize(11)
-      pdf.setTextColor(23, 36, 56)
-      pdf.text(t('reports.detailedRecords'), margin, detailsHeadingY)
-
-      const detailHeaders = [
-        t('reports.date'), t('reports.category'), t('reports.subject'), t('reports.topicSource'), t('reports.questions'), t('reports.correct'), t('reports.incorrect'), t('reports.blank'),
-      ]
-
-      if (includeNotes) detailHeaders.push(t('reports.notes'))
-
-      const detailRows = records.length
-        ? records.map((record) => {
-            const topicAndSource = record.source
-              ? `${record.topic}\n${t('reports.source')}: ${record.source}`
-              : record.topic
-
-            const row = [
-              dateLabel(record.date, language),
-              categoryLabelForSubject(subjectById.get(record.subjectId)),
-              subjectById.get(record.subjectId)?.name ?? t('reports.unknownSubject'),
-              topicAndSource,
-              record.questionCount.toLocaleString(language === 'tr' ? 'tr-TR' : 'en-US'),
-              record.correctCount === undefined
-                ? '—'
-                : String(record.correctCount),
-              record.incorrectCount === undefined
-                ? '—'
-                : String(record.incorrectCount),
-              record.blankCount === undefined
-                ? '—'
-                : String(record.blankCount),
-            ]
-
-            if (includeNotes) row.push(record.notes || '—')
-
-            return row
-          })
-        : [
-            [
-              '—',
-              '—',
-              '—',
-              t('reports.noRecordsInRange'),
-              '0',
-              '—',
-              '—',
-              '—',
-              ...(includeNotes ? ['—'] : []),
-            ],
-          ]
-
-      const columnStyles: Record<number, { cellWidth: number; halign?: 'left' | 'right' }> = {
-        0: { cellWidth: 24 },
-        1: { cellWidth: 28 },
-        2: { cellWidth: 32 },
-        3: { cellWidth: includeNotes ? 52 : 112 },
-        4: { cellWidth: 15, halign: 'right' },
-        5: { cellWidth: 16, halign: 'right' },
-        6: { cellWidth: 16, halign: 'right' },
-        7: { cellWidth: 14, halign: 'right' },
-      }
-
-      if (includeNotes) columnStyles[8] = { cellWidth: 65 }
-
-      autoTable(pdf, {
-        startY: detailsHeadingY + 4,
-        margin: { left: margin, right: margin, bottom: 17 },
-        head: [detailHeaders],
-        body: detailRows,
-        theme: 'striped',
-        showHead: 'everyPage',
-        styles: {
-          font: 'Roboto',
-          fontSize: 7.5,
-          cellPadding: 2,
-          textColor: [45, 55, 65],
-          overflow: 'linebreak',
-          valign: 'middle',
-        },
-        headStyles: {
-          font: 'Roboto',
-          fontStyle: 'bold',
-          fillColor: [23, 36, 56],
-          textColor: [255, 255, 255],
-        },
-        alternateRowStyles: {
-          fillColor: [247, 249, 247],
-        },
-        columnStyles,
-      })
-
-      const pageCount = pdf.getNumberOfPages()
-
-      for (let page = 1; page <= pageCount; page += 1) {
-        pdf.setPage(page)
-        pdf.setFont('Roboto', 'normal')
-        pdf.setFontSize(8)
-        pdf.setTextColor(125, 132, 140)
-        pdf.text(
-          `Çalışma Defteri · Rapor tarihi: ${generatedAt}`,
-          margin,
-          pageHeight - 7,
-        )
-        pdf.text(`${page} / ${pageCount}`, pageWidth - margin, pageHeight - 7, {
-          align: 'right',
-        })
-      }
-
-      const fileName = `${language === 'tr' ? 'calisma-raporu' : 'study-report'}-${startDate}-${endDate}.pdf`
-      const savedPath = await saveStudyTrackerFile(pdf.output('blob'), fileName, 'Raporlar')
       setSuccess(savedPath ? `${t('reports.pdfSuccess')}\n${savedPath}` : t('reports.pdfSuccess'))
     } catch (caught) {
       setError(errorMessage(caught, t('reports.genericError')))
@@ -658,11 +338,10 @@ export default function ReportsPage({ onNavigate }: ReportsPageProps) {
             <label htmlFor="report-start" className="text-xs font-medium text-slate-700">
               {t('reports.startDate')}
             </label>
-            <input
+            <TurkishDateInput
               id="report-start"
-              type="date"
               value={startDate}
-              onChange={(event) => editStartDate(event.target.value)}
+              onChange={editStartDate}
               className={`${inputClass} mt-1.5`}
               required
             />
@@ -672,11 +351,10 @@ export default function ReportsPage({ onNavigate }: ReportsPageProps) {
             <label htmlFor="report-end" className="text-xs font-medium text-slate-700">
               {t('reports.endDate')}
             </label>
-            <input
+            <TurkishDateInput
               id="report-end"
-              type="date"
               value={endDate}
-              onChange={(event) => editEndDate(event.target.value)}
+              onChange={editEndDate}
               className={`${inputClass} mt-1.5`}
               required
             />
@@ -878,7 +556,7 @@ export default function ReportsPage({ onNavigate }: ReportsPageProps) {
             </p>
           ) : (
             <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200">
-              <table className="w-full min-w-[850px] text-left text-xs">
+              <table className="w-full min-w-[1000px] text-left text-xs">
                 <thead className="bg-[#172438] text-white">
                   <tr>
                     <th className="px-3 py-3 font-medium">{t('reports.date')}</th>
@@ -889,8 +567,9 @@ export default function ReportsPage({ onNavigate }: ReportsPageProps) {
                     <th className="px-3 py-3 text-right font-medium">{t('reports.correct')}</th>
                     <th className="px-3 py-3 text-right font-medium">{t('reports.incorrect')}</th>
                     <th className="px-3 py-3 text-right font-medium">{t('reports.blank')}</th>
+                    <th className="px-3 py-3 font-medium">{t('reports.resource')}</th>
                     {includeNotes && (
-                      <th className="px-3 py-3 font-medium">Notlar</th>
+                      <th className="px-3 py-3 font-medium">{t('reports.notes')}</th>
                     )}
                   </tr>
                 </thead>
@@ -923,6 +602,9 @@ export default function ReportsPage({ onNavigate }: ReportsPageProps) {
                       </td>
                       <td className="px-3 py-3 text-right tabular-nums text-slate-600">
                         {record.blankCount ?? '—'}
+                      </td>
+                      <td className="px-3 py-3 text-slate-600">
+                        {record.resourceId ? resourceNameById.get(record.resourceId) ?? '—' : '—'}
                       </td>
                       {includeNotes && (
                         <td className="max-w-[220px] whitespace-pre-wrap px-3 py-3 text-slate-600">

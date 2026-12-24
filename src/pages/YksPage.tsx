@@ -11,7 +11,9 @@ import {
   Trophy,
 } from 'lucide-react'
 import { useI18n } from '../localization/i18n'
+import TurkishDateInput from '../components/TurkishDateInput'
 import { getSettings, saveSetting } from '../db/database'
+import { daysUntil, formatExamDate, isValidDateKey } from '../services/yksCountdown'
 import {
   YKS_DEFAULT_TYT_DATE,
   YKS_EXAM_DATE_SETTING,
@@ -26,6 +28,10 @@ import {
   type YksSubjectDefinition,
   type YksTest,
 } from '../services/yks'
+import { dateKey } from '../utils/datetime'
+import { formatNet } from '../utils/format'
+import { useConfirm } from '../components/ConfirmDialog'
+import KdeWidgetSection from '../components/KdeWidgetSection'
 
 const inputClass =
   'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-[#789f82] focus:ring-2 focus:ring-[#789f82]/15'
@@ -33,11 +39,7 @@ const inputClass =
 type AnswerInputs = Record<string, { correct: string; incorrect: string }>
 
 function todayKey() {
-  const date = new Date()
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
+  return dateKey(new Date())
 }
 
 function makeEmptyAnswers(): AnswerInputs {
@@ -45,44 +47,6 @@ function makeEmptyAnswers(): AnswerInputs {
     YKS_SUBJECTS.map((subject) => [subject.id, { correct: '', incorrect: '' }]),
   )
 }
-
-function dateFromKey(value: string) {
-  const [year, month, day] = value.split('-').map(Number)
-  return new Date(year, month - 1, day, 12)
-}
-
-function isValidDateKey(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-  const date = dateFromKey(value)
-  return date.getFullYear() === Number(value.slice(0, 4)) &&
-    date.getMonth() + 1 === Number(value.slice(5, 7)) &&
-    date.getDate() === Number(value.slice(8, 10))
-}
-
-function formatDate(value: string, language: 'tr' | 'en') {
-  return new Intl.DateTimeFormat(language === 'tr' ? 'tr-TR' : 'en-US', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  }).format(dateFromKey(value))
-}
-
-function formatNet(value: number, language: 'tr' | 'en') {
-  return new Intl.NumberFormat(language === 'tr' ? 'tr-TR' : 'en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value)
-}
-
-function dateDifferenceInDays(target: string) {
-  if (!isValidDateKey(target)) return 0
-  const [year, month, day] = target.split('-').map(Number)
-  const targetDate = new Date(year, month - 1, day)
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  return Math.max(0, Math.ceil((targetDate.getTime() - today.getTime()) / 86_400_000))
-}
-
 
 function NetPill({ value, language }: { value: number; language: 'tr' | 'en' }) {
   return (
@@ -159,6 +123,7 @@ function SubjectInputRow({
 
 export default function YksPage() {
   const { language, t } = useI18n()
+  const confirm = useConfirm()
   const [targetDate, setTargetDate] = useState(YKS_DEFAULT_TYT_DATE)
   const [dateSaving, setDateSaving] = useState(false)
   const [examDate, setExamDate] = useState(todayKey())
@@ -176,7 +141,10 @@ export default function YksPage() {
     let cancelled = false
     async function load() {
       try {
-        const [settings, savedExams] = await Promise.all([getSettings(), getYksMockExams()])
+        const [settings, savedExams] = await Promise.all([
+          getSettings(),
+          getYksMockExams(),
+        ])
         if (cancelled) return
         const storedTarget = settings.find((setting) => setting.key === YKS_EXAM_DATE_SETTING)?.value
         if (typeof storedTarget === 'string' && isValidDateKey(storedTarget)) {
@@ -213,7 +181,7 @@ export default function YksPage() {
     return !Number.isInteger(correct) || !Number.isInteger(incorrect) || correct < 0 || incorrect < 0 || correct + incorrect > subject.questionCount
   }), [answers, includedTests])
 
-  const daysRemaining = dateDifferenceInDays(targetDate)
+  const daysRemaining = daysUntil(targetDate)
   const groupedSubjects = YKS_SUBJECTS.filter((subject) => subject.test === activeTest).reduce<Record<string, YksSubjectDefinition[]>>((groups, subject) => {
     const group = language === 'tr' ? subject.groupTr : subject.groupEn
     groups[group] = [...(groups[group] ?? []), subject]
@@ -304,7 +272,14 @@ export default function YksPage() {
   }
 
   async function removeExam(exam: YksMockExam) {
-    if (!window.confirm(`${exam.name} — ${formatDate(exam.date, language)}\n${t('yks.deleteConfirm')}`)) return
+    const confirmed = await confirm({
+      title: t('confirm.deleteTitle'),
+      description: `${exam.name} — ${formatExamDate(exam.date, language)}\n${t('yks.deleteConfirm')}`,
+      confirmLabel: t('confirm.delete'),
+      cancelLabel: t('confirm.cancel'),
+      danger: true,
+    })
+    if (!confirmed) return
     try {
       await deleteYksMockExam(exam.id)
       setExams((current) => current.filter((item) => item.id !== exam.id))
@@ -338,13 +313,12 @@ export default function YksPage() {
               <span className="text-6xl font-semibold leading-none tabular-nums tracking-tight">{daysRemaining}</span>
               <span className="text-sm text-slate-300">{t('yks.days')}</span>
             </div>
-            <p className="mt-2 text-xs text-slate-300">{isValidDateKey(targetDate) ? formatDate(targetDate, language) : '—'}</p>
+            <p className="mt-2 text-xs text-slate-300">{isValidDateKey(targetDate) ? formatExamDate(targetDate, language) : '—'}</p>
             <div className="mt-4 flex items-center gap-2 border-t border-white/10 pt-4 text-left">
-              <input
+              <TurkishDateInput
                 aria-label={t('yks.countdownTarget')}
-                type="date"
                 value={targetDate}
-                onChange={(event) => setTargetDate(event.target.value)}
+                onChange={setTargetDate}
                 className="min-w-0 flex-1 rounded-lg border border-white/15 bg-[#22344d] px-2 py-2 text-xs text-white outline-none focus:border-[#b7cbbd]"
               />
               <button type="button" onClick={() => void saveTargetDate()} disabled={dateSaving} title={t('yks.saveTarget')} className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#dcebe0] text-[#244b38] transition hover:bg-white disabled:opacity-60">
@@ -354,6 +328,8 @@ export default function YksPage() {
           </div>
         </div>
       </section>
+
+      <KdeWidgetSection />
 
       {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
       {success && <div role="status" className="rounded-xl border border-[#d5e5d8] bg-[#eef5ef] px-4 py-3 text-sm text-[#315b3d]">{success}</div>}
@@ -390,7 +366,7 @@ export default function YksPage() {
             </label>
             <label className="block">
               <span className="mb-1.5 block text-xs font-medium text-slate-700">{t('yks.mockDate')}</span>
-              <input type="date" value={examDate} onChange={(event) => setExamDate(event.target.value)} className={inputClass} />
+              <TurkishDateInput value={examDate} onChange={setExamDate} className={inputClass} />
             </label>
           </div>
         </div>
@@ -485,7 +461,7 @@ export default function YksPage() {
                   <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#edf4ee] text-[#426b52]"><FileSpreadsheet size={18} /></div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-slate-900">{exam.name}</p>
-                    <p className="mt-1 text-[11px] text-slate-500">{formatDate(exam.date, language)} · {exam.includedTests.join(' / ')}</p>
+                    <p className="mt-1 text-[11px] text-slate-500">{formatExamDate(exam.date, language)} · {exam.includedTests.join(' / ')}</p>
                   </div>
                   <div className="grid grid-cols-3 gap-3 text-right">
                     {(['TYT', 'AYT', 'YDT'] as YksTest[]).map((test) => (

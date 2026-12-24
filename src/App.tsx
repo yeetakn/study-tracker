@@ -3,19 +3,38 @@ import {
   type Language,
   type TranslationKey,
 } from './localization/i18n'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { seedDefaultYksCurriculum } from './services/yksCurriculum'
+import { formatLongDateDisplay } from './utils/datetime'
+import { useHashRoute } from './app/useHashRoute'
 import type { LucideIcon } from 'lucide-react'
-import ReportsPage from './pages/ReportsPage'
-import SettingsPage from './pages/SettingsPage'
 import OverviewPage from './pages/OverviewPage'
-import CalendarPage from './pages/CalendarPage'
-import SchedulePage from './pages/SchedulePage'
-import PomodoroPage from './pages/PomodoroPage'
-import TopicsPage from './pages/TopicsPage'
-import YksPage from './pages/YksPage'
+
+const PAGE_LOADERS = {
+  calendar: () => import('./pages/CalendarPage'),
+  topics: () => import('./pages/TopicsPage'),
+  yks: () => import('./pages/YksPage'),
+  pomodoro: () => import('./pages/PomodoroPage'),
+  schedule: () => import('./pages/SchedulePage'),
+  reports: () => import('./pages/ReportsPage'),
+  settings: () => import('./pages/SettingsPage'),
+} as const
+
+type LazyPageId = keyof typeof PAGE_LOADERS
+
+const CalendarPage = lazy(PAGE_LOADERS.calendar)
+const TopicsPage = lazy(PAGE_LOADERS.topics)
+const YksPage = lazy(PAGE_LOADERS.yks)
+const PomodoroPage = lazy(PAGE_LOADERS.pomodoro)
+const SchedulePage = lazy(PAGE_LOADERS.schedule)
+const ReportsPage = lazy(PAGE_LOADERS.reports)
+const SettingsPage = lazy(PAGE_LOADERS.settings)
+
+function prefetchPage(page: PageId): void {
+  if (page === 'overview') return
+  void PAGE_LOADERS[page as LazyPageId]().catch(() => undefined)
+}
 import {
-  ArrowRight,
   BookOpen,
   CalendarDays,
   CalendarClock,
@@ -31,6 +50,17 @@ import {
 
 
 type PageId = 'overview' | 'calendar' | 'topics' | 'yks' | 'pomodoro' | 'schedule' | 'reports' | 'settings'
+
+const PAGE_IDS: readonly PageId[] = [
+  'overview',
+  'calendar',
+  'topics',
+  'yks',
+  'pomodoro',
+  'schedule',
+  'reports',
+  'settings',
+]
 
 type NavigationItem = {
   id: PageId
@@ -49,28 +79,8 @@ const navigation: NavigationItem[] = [
   { id: 'settings', labelKey: 'app.nav.settings', icon: Settings },
 ]
 
-const pageDescriptions: Record<PageId, TranslationKey> = {
-  overview: 'app.desc.overview',
-  calendar: 'app.desc.calendar',
-  topics: 'app.desc.topics',
-  yks: 'app.desc.yks',
-  pomodoro: 'app.desc.pomodoro',
-  schedule: 'app.desc.schedule',
-  reports: 'app.desc.reports',
-  settings: 'app.desc.settings',
-}
-
 function getTodayLabel(language: Language) {
-  const locale = language === 'tr' ? 'tr-TR' : 'en-US'
-
-  const formatted = new Intl.DateTimeFormat(locale, {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  }).format(new Date())
-
-  return formatted.charAt(0).toLocaleUpperCase(locale) + formatted.slice(1)
+  return formatLongDateDisplay(new Date(), language)
 }
 
 function Sidebar({
@@ -109,6 +119,8 @@ function Sidebar({
               key={item.id}
               type="button"
               onClick={() => onNavigate(item.id)}
+              onMouseEnter={() => prefetchPage(item.id)}
+              onFocus={() => prefetchPage(item.id)}
               aria-current={isActive ? 'page' : undefined}
               className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[13px] font-medium transition-colors ${
                 isActive
@@ -129,9 +141,6 @@ function Sidebar({
           )
         })}
       </nav>
-
-      <div className="mx-5 h-px bg-white/10" />
-      <div className="px-6 py-4 text-[10px] text-slate-500">v1.0.0</div>
     </aside>
   )
 }
@@ -145,7 +154,7 @@ function MobileNavigation({
 }) {
   const { t } = useI18n()
   return (
-    <div className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
+    <div className="app-mobile-header sticky top-0 z-20 border-b border-slate-200 bg-white/95 px-4 pb-3 backdrop-blur lg:hidden">
       <div className="mb-3 flex items-center gap-2.5">
         <div className="app-sidebar-logo flex size-9 items-center justify-center rounded-xl text-[#d8e9dc]">
           <BookOpen size={19} />
@@ -168,6 +177,9 @@ function MobileNavigation({
               key={item.id}
               type="button"
               onClick={() => onNavigate(item.id)}
+              onMouseEnter={() => prefetchPage(item.id)}
+              onFocus={() => prefetchPage(item.id)}
+              onTouchStart={() => prefetchPage(item.id)}
               aria-current={isActive ? 'page' : undefined}
               className={`flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium ${
                 isActive
@@ -185,48 +197,6 @@ function MobileNavigation({
   )
 }
 
-function EmptyState({
-  title,
-  description,
-  icon: Icon,
-  action,
-}: {
-  title: string
-  description: string
-  icon: LucideIcon
-  action?: {
-    label: string
-    onClick: () => void
-  }
-}) {
-  return (
-    <div className="flex min-h-[230px] flex-col items-center justify-center px-5 py-10 text-center">
-      <div className="flex size-12 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-500">
-        <Icon size={22} strokeWidth={1.6} />
-      </div>
-
-      <h3 className="mt-4 text-sm font-semibold text-slate-800">
-        {title}
-      </h3>
-
-      <p className="mt-2 max-w-sm text-xs leading-6 text-slate-500">
-        {description}
-      </p>
-
-      {action && (
-        <button
-          type="button"
-          onClick={action.onClick}
-          className="mt-5 inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
-        >
-          {action.label}
-          <ArrowRight size={15} />
-        </button>
-      )}
-    </div>
-  )
-}
-
 function Overview({
   onNavigate,
 }: {
@@ -239,88 +209,25 @@ function Overview({
   )
 }
 
-function PlaceholderPage({
+function PageView({
   page,
   onNavigate,
 }: {
   page: Exclude<PageId, 'overview'>
   onNavigate: (page: PageId) => void
 }) {
-  const { t } = useI18n()
-  if (page === 'calendar') {
-    return <CalendarPage />
-  }
-  if (page === 'topics') {
-    return <TopicsPage />
-  }
-  if (page === 'yks') {
-    return <YksPage />
-  }
-  if (page === 'schedule') {
-    return <SchedulePage />
-  }
-  if (page === 'pomodoro') {
-    return <PomodoroPage />
-  }
-  if (page === 'settings') {
-  return <SettingsPage />
-  }
-  if (page === 'reports') {
-  return (
-    <ReportsPage
-      onNavigate={() => onNavigate('calendar')}
-    />
-  )
-}
-
-  const item = navigation.find((entry) => entry.id === page)!
-  const Icon = item.icon
-
-  const details: Record<Exclude<PageId, 'overview'>, string> = {
-    calendar:
-      'Aylık takvim, tarih seçimi ve seçilen güne ait çalışma kayıtlarını bir sonraki aşamada burada oluşturacağız.',
-    topics: 'Derslerine ait konuları ekle, tamamladıklarını işaretle ve ilerlemeni takip et.',
-    yks: 'YKS denemelerini kaydet ve netlerini takip et.',
-    pomodoro: 'Odaklanma ve mola sürelerini yönet.',
-    schedule: 'Haftalık ders programını oluştur, düzenle ve dışa aktar.',
-    reports:
-      'Günlük, haftalık, aylık ve özel tarih aralıklı raporları burada hazırlayacağız.',
-    settings:
-      'Ders yönetimi, JSON yedekleme ve yedekten geri yükleme seçeneklerini burada toplayacağız.',
-  }
-
-  return (
-    <section className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-8">
-      <div className="flex items-center gap-3 border-b border-slate-100 pb-5">
-        <div className="flex size-11 items-center justify-center rounded-xl bg-[#edf4ee] text-[#426b52]">
-          <Icon size={20} />
-        </div>
-        <div>
-          <h2 className="text-base font-semibold text-slate-900">
-            {t(item.labelKey)}
-          </h2>
-          <p className="mt-1 text-xs text-slate-500">
-            {t(pageDescriptions[page])}
-          </p>
-        </div>
-      </div>
-
-      <EmptyState
-        icon={Icon}
-        title="Bu alanı sıradaki aşamada oluşturacağız"
-        description={details[page]}
-        action={{
-          label: 'Genel bakışa dön',
-          onClick: () => onNavigate('overview'),
-        }}
-      />
-    </section>
-  )
+  if (page === 'calendar') return <CalendarPage />
+  if (page === 'topics') return <TopicsPage />
+  if (page === 'yks') return <YksPage />
+  if (page === 'schedule') return <SchedulePage />
+  if (page === 'pomodoro') return <PomodoroPage />
+  if (page === 'settings') return <SettingsPage />
+  return <ReportsPage onNavigate={() => onNavigate('calendar')} />
 }
 
 function App() {
   const { t, language } = useI18n()
-  const [activePage, setActivePage] = useState<PageId>('overview')
+  const [activePage, setActivePage] = useHashRoute<PageId>('overview', PAGE_IDS)
   const [curriculumReady, setCurriculumReady] = useState(false)
 
   useEffect(() => {
@@ -330,6 +237,23 @@ function App() {
     })
     return () => { cancelled = true }
   }, [])
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (!event.altKey) return
+      const index = Number(event.key)
+      if (!Number.isInteger(index) || index < 1 || index > PAGE_IDS.length) return
+      event.preventDefault()
+      setActivePage(PAGE_IDS[index - 1])
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [setActivePage])
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0 })
+  }, [activePage])
+
   const activeItem = navigation.find((item) => item.id === activePage)!
 
   if (!curriculumReady) {
@@ -347,7 +271,7 @@ function App() {
 
 
       <main className="min-w-0 lg:pl-[264px]">
-        <header className="border-b border-slate-200/80 bg-white/80 px-5 py-5 sm:px-8 lg:px-10">
+        <header className="app-topbar border-b border-slate-200/80 px-5 py-5 sm:px-8 lg:px-10">
           <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4">
             <div>
               <p className="text-[11px] font-medium text-slate-500">
@@ -362,23 +286,23 @@ function App() {
           </div>
         </header>
 
-        <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-8 sm:py-8 lg:px-10 lg:py-9">
-          {activePage === 'overview' ? (
-            <Overview onNavigate={setActivePage} />
-          ) : (
-            <PlaceholderPage
-              page={activePage}
-              onNavigate={setActivePage}
-            />
-          )}
-
-          {activePage !== 'pomodoro' && (
-            <div className="hidden" aria-hidden="true">
-              <PomodoroPage />
-            </div>
-          )}
-
-
+        <div key={activePage} className="app-page-enter mx-auto max-w-[1440px] px-4 py-6 sm:px-8 sm:py-8 lg:px-10 lg:py-9">
+          <Suspense
+            fallback={
+              <div className="flex min-h-[240px] items-center justify-center text-sm text-slate-500">
+                Yükleniyor…
+              </div>
+            }
+          >
+            {activePage === 'overview' ? (
+              <Overview onNavigate={setActivePage} />
+            ) : (
+              <PageView
+                page={activePage}
+                onNavigate={setActivePage}
+              />
+            )}
+          </Suspense>
         </div>
       </main>
     </div>

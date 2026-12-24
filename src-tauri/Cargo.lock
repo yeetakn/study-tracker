@@ -243,6 +243,8 @@ dependencies = [
 name = "calisma-defteri"
 version = "1.0.0"
 dependencies = [
+ "jni",
+ "ndk-context",
  "notify-rust",
  "rusqlite",
  "serde",

@@ -54,6 +54,10 @@ a:focus-visible {
 #root {
   min-height: 100vh;
 }
+
+.app-mobile-header {
+  padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));
+}
 /* Appearance preferences */
 :root {
   --accent-color: #4e8060;
@@ -279,13 +283,18 @@ html.dark {
 }
 
 
-/* Sidebar navigation stays visually unboxed; only the label/icon and small
-   active marker use the chosen accent. */
-.app-sidebar nav button,
-.app-sidebar nav button:hover,
+/* Sidebar navigation: subtle glass hover/active pills so the menu reads as a
+   distinct surface from the content area. */
+.app-sidebar nav button {
+  background-color: transparent;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+.app-sidebar nav button:not([aria-current="page"]):hover {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+}
 .app-sidebar nav button[aria-current="page"] {
-  background: transparent !important;
-  box-shadow: none !important;
+  background-color: rgba(255, 255, 255, 0.10) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
 }
 
 /* Explicit separators avoid bright browser/Tailwind divider artifacts in the
@@ -535,7 +544,9 @@ html.dark {
    receives the selected accent. */
 .app-sidebar,
 .dark .app-sidebar {
-  background-color: #1b1b1b !important;
+  background: linear-gradient(180deg, #202836 0%, #151b24 100%) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 10px 0 30px rgba(15, 23, 32, 0.20) !important;
 }
 .app-sidebar-logo,
 .dark .app-sidebar-logo {
@@ -637,4 +648,432 @@ a:focus-visible {
 }
 .dark .app-main-shell {
   background-color: var(--dark-page-bg) !important;
+}
+
+/* ---------------------------------------------------------------------------
+   UI polish: a distinctly dark sidebar against a lightly tinted content area,
+   a frosted top bar, and a soft page entrance. Kept separate from the accent
+   and theme tokens above so it composes with either light or dark mode.
+--------------------------------------------------------------------------- */
+.app-main-shell {
+  background-color: #eef1f6;
+}
+
+/* Solid translucent bar: full-width backdrop blur forces expensive
+   re-compositing on WebKitGTK/WebView2 during every scroll and animation. */
+.app-topbar {
+  background-color: rgba(255, 255, 255, 0.94);
+}
+.dark .app-topbar {
+  background-color: rgba(17, 24, 33, 0.94);
+}
+
+@keyframes app-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.app-page-enter {
+  animation: app-page-enter 0.28s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-page-enter {
+    animation: none;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+
+/* ===========================================================================
+   Android "Liquid Glass" visual layer. Scoped to html.android-ui so web and
+   desktop builds keep their existing look and logic untouched.
+   Performance: blur is limited to navigation bars, sidebar and modals; regular
+   cards use lighter blur + layered translucency and GPU-friendly shadows.
+=========================================================================== */
+html.android-ui {
+  --ag-bg: #edf2f9;
+  --ag-surface: rgba(255, 255, 255, 0.62);
+  --ag-surface-strong: rgba(255, 255, 255, 0.78);
+  --ag-surface-soft: rgba(255, 255, 255, 0.42);
+  --ag-border: rgba(255, 255, 255, 0.68);
+  --ag-stroke: rgba(15, 23, 42, 0.075);
+  --ag-text: #111827;
+  --ag-muted: #64748b;
+  --ag-shadow: 0 12px 32px rgba(15, 23, 42, 0.075), 0 1px 2px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --ag-nav-bg: rgba(255, 255, 255, 0.58);
+  --ag-nav-border: rgba(255, 255, 255, 0.55);
+  --ag-radius: 22px;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, Roboto, sans-serif;
+  letter-spacing: -0.011em;
+  background: var(--ag-bg);
+}
+
+html.android-ui.dark {
+  --ag-bg: #070b12;
+  --ag-surface: rgba(22, 30, 42, 0.62);
+  --ag-surface-strong: rgba(28, 38, 52, 0.82);
+  --ag-surface-soft: rgba(255, 255, 255, 0.045);
+  --ag-border: rgba(255, 255, 255, 0.1);
+  --ag-stroke: rgba(255, 255, 255, 0.075);
+  --ag-text: #e9eef5;
+  --ag-muted: #93a1b3;
+  --ag-shadow: 0 14px 36px rgba(0, 0, 0, 0.42), 0 1px 2px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --ag-nav-bg: rgba(14, 19, 28, 0.72);
+  --ag-nav-border: rgba(255, 255, 255, 0.09);
+}
+
+/* Ambient layered background */
+html.android-ui body,
+html.android-ui.dark body {
+  background-color: var(--ag-bg) !important;
+  background-image:
+    radial-gradient(680px 420px at 8% -8%, color-mix(in srgb, var(--accent-color) 26%, transparent), transparent 62%),
+    radial-gradient(560px 420px at 102% 4%, rgba(97, 150, 255, 0.16), transparent 62%),
+    radial-gradient(520px 480px at 50% 108%, rgba(186, 135, 255, 0.12), transparent 66%);
+  background-attachment: fixed;
+  color: var(--ag-text);
+}
+html.android-ui.dark body {
+  background-image:
+    radial-gradient(680px 420px at 8% -8%, color-mix(in srgb, var(--accent-color) 22%, transparent), transparent 62%),
+    radial-gradient(560px 420px at 102% 4%, rgba(56, 104, 196, 0.16), transparent 62%),
+    radial-gradient(520px 480px at 50% 108%, rgba(108, 72, 176, 0.12), transparent 66%);
+}
+html.android-ui .app-main-shell,
+html.android-ui.dark .app-main-shell {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+/* Typography */
+html.android-ui h1,
+html.android-ui h2,
+html.android-ui h3 {
+  letter-spacing: -0.025em;
+}
+html.android-ui .text-slate-900,
+html.android-ui .text-slate-800 { color: var(--ag-text) !important; }
+html.android-ui .text-slate-500,
+html.android-ui .text-slate-400 { color: var(--ag-muted) !important; }
+
+/* Frosted top toolbar */
+html.android-ui .app-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--ag-nav-bg) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 1px solid var(--ag-nav-border) !important;
+  box-shadow: 0 6px 24px rgba(15, 23, 42, 0.05), inset 0 -1px 0 rgba(255, 255, 255, 0.25);
+  padding-top: calc(0.85rem + env(safe-area-inset-top, 0px));
+  padding-bottom: 0.85rem;
+}
+html.android-ui.dark .app-topbar {
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+}
+
+/* Desktop sidebar glass (kept for tablet/landscape Android) */
+html.android-ui .app-sidebar,
+html.android-ui.dark .app-sidebar {
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
+  border-right: 1px solid var(--ag-border) !important;
+}
+html.android-ui:not(.dark) .app-sidebar {
+  background: linear-gradient(180deg, rgba(24, 36, 54, 0.88), rgba(14, 22, 36, 0.92)) !important;
+}
+
+/* Main glass cards & panels */
+html.android-ui .rounded-2xl.bg-white,
+html.android-ui .rounded-3xl.bg-white,
+html.android-ui .rounded-\[24px\].bg-white,
+html.android-ui .bg-white.rounded-2xl,
+html.android-ui .bg-white.rounded-3xl,
+html.android-ui .bg-white.rounded-\[24px\] {
+  background: linear-gradient(145deg, var(--ag-surface-strong), var(--ag-surface)) !important;
+  border: 1px solid var(--ag-border) !important;
+  box-shadow: var(--ag-shadow) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  backdrop-filter: blur(12px) saturate(150%);
+}
+html.android-ui.dark .rounded-2xl.bg-white,
+html.android-ui.dark .rounded-3xl.bg-white,
+html.android-ui.dark .rounded-\[24px\].bg-white,
+html.android-ui.dark .bg-white.rounded-2xl,
+html.android-ui.dark .bg-white.rounded-3xl,
+html.android-ui.dark .bg-white.rounded-\[24px\] {
+  background: linear-gradient(145deg, var(--ag-surface-strong), var(--ag-surface)) !important;
+  border-color: var(--ag-border) !important;
+  box-shadow: var(--ag-shadow) !important;
+}
+
+/* Nested tiles inside cards */
+html.android-ui [class*="bg-slate-50/70"],
+html.android-ui .bg-slate-50,
+html.android-ui [class*="bg-[#f5f8f5]"],
+html.android-ui [class*="bg-[#fafbf9]"],
+html.android-ui [class*="bg-[#fbfdfb]"],
+html.android-ui [class*="bg-[#f7f9f6]"],
+html.android-ui [class*="bg-[#f3f7f3]"] {
+  background-color: var(--ag-surface-soft) !important;
+  border-color: var(--ag-stroke) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+html.android-ui.dark [class*="bg-slate-50/70"],
+html.android-ui.dark .bg-slate-50,
+html.android-ui.dark [class*="bg-[#f5f8f5]"],
+html.android-ui.dark [class*="bg-[#fafbf9]"],
+html.android-ui.dark [class*="bg-[#fbfdfb]"],
+html.android-ui.dark [class*="bg-[#f7f9f6]"],
+html.android-ui.dark [class*="bg-[#f3f7f3]"] {
+  background-color: var(--ag-surface-soft) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+/* Generic white controls/buttons that are not card panels */
+html.android-ui .bg-white:not(.rounded-2xl):not(.rounded-3xl):not(.rounded-\[24px\]):not(input):not(select):not(textarea) {
+  background-color: var(--ag-surface-strong) !important;
+  border-color: var(--ag-border) !important;
+}
+html.android-ui.dark .bg-white:not(.rounded-2xl):not(.rounded-3xl):not(.rounded-\[24px\]):not(input):not(select):not(textarea) {
+  background-color: var(--ag-surface) !important;
+  border-color: var(--ag-border) !important;
+}
+
+/* Accent hero panels */
+html.android-ui [class*="bg-[#172438]"] {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent-color) 88%, #0b1220), color-mix(in srgb, var(--accent-color) 62%, #1b2f52)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 20px 44px color-mix(in srgb, var(--accent-color) 28%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+}
+html.android-ui.dark [class*="bg-[#172438]"] {
+  background: linear-gradient(135deg, rgba(38, 52, 72, 0.9), rgba(18, 26, 40, 0.88)) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+/* Inputs, selects, textareas */
+html.android-ui input,
+html.android-ui select,
+html.android-ui textarea {
+  border-radius: 14px !important;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+html.android-ui:not(.dark) input,
+html.android-ui:not(.dark) select,
+html.android-ui:not(.dark) textarea {
+  background-color: rgba(255, 255, 255, 0.68) !important;
+  border-color: rgba(15, 23, 42, 0.1) !important;
+  color: var(--ag-text) !important;
+}
+html.android-ui:not(.dark) input:focus,
+html.android-ui:not(.dark) select:focus,
+html.android-ui:not(.dark) textarea:focus {
+  background-color: rgba(255, 255, 255, 0.9) !important;
+  border-color: color-mix(in srgb, var(--accent-color) 55%, transparent) !important;
+  box-shadow: 0 0 0 3px var(--accent-focus-color);
+}
+html.android-ui.dark input,
+html.android-ui.dark select,
+html.android-ui.dark textarea {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+  border-color: rgba(255, 255, 255, 0.11) !important;
+  color: var(--ag-text) !important;
+}
+html.android-ui.dark input:focus,
+html.android-ui.dark select:focus,
+html.android-ui.dark textarea:focus {
+  border-color: color-mix(in srgb, var(--accent-color) 60%, transparent) !important;
+  box-shadow: 0 0 0 3px var(--accent-focus-color);
+}
+html.android-ui input::placeholder,
+html.android-ui textarea::placeholder {
+  color: var(--ag-muted);
+  opacity: 0.75;
+}
+
+/* Buttons: tactile, minimal, GPU friendly */
+html.android-ui button,
+html.android-ui a {
+  -webkit-tap-highlight-color: transparent;
+}
+html.android-ui button {
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+html.android-ui button:active:not(:disabled) {
+  transform: scale(0.975);
+}
+html.android-ui button:disabled {
+  transform: none;
+}
+html.android-ui [class*="bg-[#244b38]"],
+html.android-ui [class*="bg-[#193b2a]"],
+html.android-ui [class*="bg-[#315b43]"],
+html.android-ui [class*="bg-[#477455]"],
+html.android-ui [class*="bg-[#598565]"] {
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--accent-color) 28%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+/* Modal overlays & dialogs */
+html.android-ui [class*="bg-slate-950/40"] {
+  background-color: rgba(8, 12, 20, 0.42) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(130%);
+  backdrop-filter: blur(10px) saturate(130%);
+}
+html.android-ui [role="dialog"] {
+  background: linear-gradient(150deg, var(--ag-surface-strong), var(--ag-surface)) !important;
+  border: 1px solid var(--ag-border) !important;
+  box-shadow: 0 28px 70px rgba(2, 6, 15, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.55) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  backdrop-filter: blur(24px) saturate(170%);
+}
+html.android-ui.dark [role="dialog"] {
+  background: linear-gradient(150deg, rgba(34, 45, 62, 0.88), rgba(18, 25, 36, 0.86)) !important;
+  border-color: rgba(255, 255, 255, 0.11) !important;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+html.android-ui [role="dialog"] input,
+html.android-ui [role="dialog"] select,
+html.android-ui [role="dialog"] textarea {
+  background-color: rgba(255, 255, 255, 0.45) !important;
+}
+html.android-ui.dark [role="dialog"] input,
+html.android-ui.dark [role="dialog"] select,
+html.android-ui.dark [role="dialog"] textarea {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+}
+
+/* Mobile bottom glass navigation */
+html.android-ui .app-mobile-header {
+  position: fixed;
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 40;
+  padding: 0.45rem 0.65rem calc(0.45rem + env(safe-area-inset-bottom, 0px));
+  background: var(--ag-nav-bg) !important;
+  border-top: 1px solid var(--ag-nav-border) !important;
+  border-bottom: 0 !important;
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: 0 -10px 34px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+html.android-ui.dark .app-mobile-header {
+  box-shadow: 0 -10px 34px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+html.android-ui .app-mobile-header > div:first-child {
+  display: none;
+}
+html.android-ui .app-mobile-header nav {
+  gap: 0.25rem;
+  padding: 0.1rem 0.1rem 0.05rem;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+html.android-ui .app-mobile-header nav::-webkit-scrollbar {
+  display: none;
+}
+html.android-ui .app-mobile-header nav button {
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 3.6rem;
+  padding: 0.48rem 0.6rem;
+  border-radius: 16px;
+  font-size: 0.625rem;
+  line-height: 1.1;
+  color: var(--ag-muted);
+}
+html.android-ui .app-mobile-header nav button svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  stroke-width: 1.9;
+}
+html.android-ui .app-mobile-header nav button[aria-current="page"] {
+  color: var(--accent-text-color) !important;
+  background: color-mix(in srgb, var(--accent-color) 16%, transparent) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-color) 24%, transparent), 0 4px 12px color-mix(in srgb, var(--accent-color) 14%, transparent);
+}
+html.android-ui.dark .app-mobile-header nav button[aria-current="page"] {
+  background: color-mix(in srgb, var(--accent-color) 24%, transparent) !important;
+}
+@media (max-width: 1023px) {
+  html.android-ui main {
+    padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Scrollbars */
+html.android-ui ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+html.android-ui ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ag-text) 18%, transparent);
+  border-radius: 999px;
+}
+html.android-ui ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Page transition: compositor-only */
+@keyframes ag-page-in {
+  from { opacity: 0; transform: translate3d(0, 8px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+html.android-ui .app-page-enter {
+  animation: ag-page-in 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity, transform;
+}
+html.android-ui .app-page-enter:not(:active) {
+  will-change: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  html.android-ui .app-page-enter { animation: none; }
+  html.android-ui button { transition: none; }
+}
+
+/* Accent focus & selection */
+html.android-ui button:focus-visible,
+html.android-ui a:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent-color) 70%, transparent);
+  outline-offset: 2px;
+}
+html.android-ui .pomodoro-progress-fill {
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent-color) 45%, transparent));
+}
+
+/* Light theme on edge-to-edge Android: the system keeps light status icons
+   (device in dark mode), so lay a deep glass strip behind the status area for
+   legible icons while the app itself uses the light palette. */
+html.android-ui:not(.dark) .app-topbar::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: env(safe-area-inset-top, 0px);
+  background: #0b1220;
+  pointer-events: none;
+  z-index: 60;
+}
+
+/* Keep eyebrow/label text readable on accent-colored hero panels. */
+html.android-ui [class*="bg-[#172438]"] [class*="text-[#b7cbbd]"],
+html.android-ui [class*="bg-[#172438]"] [class*="text-[#c3d6c8]"],
+html.android-ui [class*="bg-[#172438]"] [class*="text-[#d0e4d5]"],
+html.android-ui [class*="bg-[#172438]"] [class*="text-[#d8e9dc]"] {
+  color: rgba(255, 255, 255, 0.78) !important;
 }

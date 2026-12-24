@@ -1,0 +1,21 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Çalışma Defteri"
+            }
+        ],
+        "Category": "Education",
+        "Description": "Çalışma Defteri YKS geri sayımı",
+        "Description[tr]": "Çalışma Defteri YKS geri sayımı",
+        "EnabledByDefault": true,
+        "Icon": "office-calendar",
+        "Id": "com.yeetakn.calismadefteri.yks",
+        "License": "MIT",
+        "Name": "YKS Geri Sayım",
+        "Name[tr]": "YKS Geri Sayım",
+        "Version": "1.0.0"
+    }
+}

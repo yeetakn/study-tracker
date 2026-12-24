@@ -2,6 +2,8 @@ import { format } from 'date-fns'
 import {
   getAllStudyRecords,
   getCategories,
+  getCourseResources,
+  getResources,
   getSettings,
   getSubjects,
 } from '../db/database'
@@ -14,6 +16,7 @@ import type {
   Subject,
   StudyRecord,
 } from '../types/study'
+import type { CourseResource, Resource } from '../types/resource'
 
 const LEGACY_TYT_CATEGORY_ID = 'legacy-tyt'
 const LEGACY_AYT_CATEGORY_ID = 'legacy-ayt'
@@ -71,6 +74,29 @@ function isSubject(value: unknown): value is Subject {
   )
 }
 
+function isResource(value: unknown): value is Resource {
+  return (
+    isObject(value) &&
+    isString(value.id) && value.id.length > 0 &&
+    isString(value.name) && value.name.trim().length > 0 &&
+    (value.publisher === undefined || isString(value.publisher)) &&
+    (value.notes === undefined || isString(value.notes)) &&
+    isTimestamp(value.createdAt) && isTimestamp(value.updatedAt)
+  )
+}
+
+function isCourseResource(value: unknown): value is CourseResource {
+  return (
+    isObject(value) &&
+    isString(value.id) && value.id.length > 0 &&
+    isString(value.resourceId) && value.resourceId.length > 0 &&
+    isString(value.subjectId) && value.subjectId.length > 0 &&
+    typeof value.completed === 'boolean' &&
+    (value.completedAt === undefined || isTimestamp(value.completedAt)) &&
+    isTimestamp(value.createdAt) && isTimestamp(value.updatedAt)
+  )
+}
+
 function isStudyRecord(value: unknown): value is StudyRecord {
   if (
     !isObject(value) ||
@@ -78,6 +104,7 @@ function isStudyRecord(value: unknown): value is StudyRecord {
     !isDateKey(value.date) ||
     (value.examType !== undefined && !isExamType(value.examType)) ||
     !isString(value.subjectId) || value.subjectId.length === 0 ||
+    (value.resourceId !== undefined && !isString(value.resourceId)) ||
     !isString(value.topic) ||
     !Number.isInteger(value.questionCount) || (value.questionCount as number) < 0 ||
     !isOptionalCount(value.correctCount) ||
@@ -111,7 +138,7 @@ function validateBackup(value: unknown): BackupPayload {
   if (
     !isObject(value) ||
     value.format !== 'calisma-defteri-backup' ||
-    (value.backupVersion !== 1 && value.backupVersion !== 2) ||
+    (value.backupVersion !== 1 && value.backupVersion !== 2 && value.backupVersion !== 3) ||
     !isString(value.appVersion) ||
     !isTimestamp(value.createdAt) ||
     !isObject(value.data) ||
@@ -126,14 +153,19 @@ function validateBackup(value: unknown): BackupPayload {
   const rawSubjects = value.data.subjects
   const records = value.data.records
   const settings = value.data.settings
-  const rawCategories = version === 2 ? value.data.categories : []
+  const rawCategories = version >= 2 ? value.data.categories : []
+  const rawResources = version === 3 ? value.data.resources : []
+  const rawCourseResources = version === 3 ? value.data.courseResources : []
 
   if (
-    (version === 2 && !Array.isArray(rawCategories)) ||
+    (version >= 2 && !Array.isArray(rawCategories)) ||
+    (version === 3 && (!Array.isArray(rawResources) || !Array.isArray(rawCourseResources))) ||
     !rawSubjects.every(isSubject) ||
     !records.every(isStudyRecord) ||
     !settings.every(isSetting) ||
-    !(rawCategories as unknown[]).every(isCategory)
+    !(rawCategories as unknown[]).every(isCategory) ||
+    !(rawResources as unknown[]).every(isResource) ||
+    !(rawCourseResources as unknown[]).every(isCourseResource)
   ) {
     throw new Error('Yedekte hatalı veya eksik alanlar var. Mevcut verilerine dokunulmadı.')
   }
@@ -170,6 +202,9 @@ function validateBackup(value: unknown): BackupPayload {
     }
   })
 
+  const resources: Resource[] = (rawResources as Resource[]).map((resource) => ({ ...resource }))
+  const courseResources: CourseResource[] = (rawCourseResources as CourseResource[]).map((relation) => ({ ...relation }))
+
   const categoryIds = new Set(categories.map((category) => category.id))
   const categoryNames = new Set<string>()
   for (const category of categories) {
@@ -192,12 +227,39 @@ function validateBackup(value: unknown): BackupPayload {
     }
   }
 
+  const resourceIds = new Set<string>()
+  for (const resource of resources) {
+    if (resourceIds.has(resource.id)) throw new Error('Yedekte yinelenen kaynak kimlikleri bulundu.')
+    resourceIds.add(resource.id)
+  }
+
+  const relationIds = new Set<string>()
+  const relationKeys = new Set<string>()
+  for (const relation of courseResources) {
+    if (relationIds.has(relation.id)) throw new Error('Yedekte yinelenen ders kaynağı kimlikleri bulundu.')
+    relationIds.add(relation.id)
+    if (!resourceIds.has(relation.resourceId)) {
+      throw new Error('Yedekte bir ders kaynağı var olmayan bir kaynağa bağlı.')
+    }
+    if (!subjectIds.has(relation.subjectId)) {
+      throw new Error('Yedekte bir ders kaynağı var olmayan bir derse bağlı.')
+    }
+    const key = `${relation.subjectId}\u0000${relation.resourceId}`
+    if (relationKeys.has(key)) {
+      throw new Error('Yedekte aynı ders için yinelenen kaynak ataması bulundu.')
+    }
+    relationKeys.add(key)
+  }
+
   const recordIds = new Set<string>()
   for (const record of records as StudyRecord[]) {
     if (recordIds.has(record.id)) throw new Error('Yedekte yinelenen çalışma kaydı kimlikleri bulundu.')
     recordIds.add(record.id)
     const subject = subjects.find((item) => item.id === record.subjectId)
     if (!subject) throw new Error(`"${record.topic}" kaydının ders bağlantısı yedekte geçersiz.`)
+    if (record.resourceId && !resourceIds.has(record.resourceId)) {
+      throw new Error(`"${record.topic}" kaydının kaynak bağlantısı yedekte geçersiz.`)
+    }
   }
 
   const settingKeys = new Set<string>()
@@ -208,7 +270,7 @@ function validateBackup(value: unknown): BackupPayload {
 
   return {
     format: 'calisma-defteri-backup',
-    backupVersion: 2,
+    backupVersion: 3,
     appVersion: value.appVersion,
     createdAt: value.createdAt,
     data: {
@@ -216,20 +278,26 @@ function validateBackup(value: unknown): BackupPayload {
       subjects,
       records: records as StudyRecord[],
       settings: settings as AppSetting[],
+      resources,
+      courseResources,
     },
   }
 }
 
 export async function downloadBackup(): Promise<string | null> {
-  const [categories, subjects, records, settings] = await Promise.all([
+  const [categories, subjects, records, settings, resources, courseResources] = await Promise.all([
     getCategories(),
     getSubjects(),
     getAllStudyRecords(),
     getSettings(),
+    getResources(),
+    getCourseResources(),
   ])
 
   const createdAt = new Date().toISOString()
-  const backupSettings = [...settings]
+  const backupSettings = settings.filter(
+    (setting) => !setting.key.startsWith('google.') && !setting.key.startsWith('sync.'),
+  )
   const accentColor = getComputedStyle(document.documentElement)
     .getPropertyValue('--accent-color').trim().toLowerCase()
   const accentNameByColor: Record<string, string> = {
@@ -252,10 +320,10 @@ export async function downloadBackup(): Promise<string | null> {
 
   const backup: BackupPayload = {
     format: 'calisma-defteri-backup',
-    backupVersion: 2,
+    backupVersion: 3,
     appVersion: '1.0.0',
     createdAt,
-    data: { categories, subjects, records, settings: backupSettings },
+    data: { categories, subjects, records, settings: backupSettings, resources, courseResources },
   }
 
   const blob = new Blob([JSON.stringify(backup, null, 2)], {

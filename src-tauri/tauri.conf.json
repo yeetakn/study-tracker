@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:5173",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "npm run build && npm run build:helper",
     "frontendDist": "../dist"
   },
   "app": {
@@ -24,12 +24,28 @@
   },
   "bundle": {
     "active": true,
+    "category": "Education",
     "targets": "all",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.ico"
-    ]
+    ],
+    "resources": {
+      "../plasma-widget/package": "plasma-widget/package",
+      "../plasma-widget/install-plasmoid.sh": "plasma-widget/install-plasmoid.sh"
+    },
+    "linux": {
+      "deb": {
+        "desktopTemplate": "linux/desktop-template.desktop"
+      },
+      "rpm": {
+        "desktopTemplate": "linux/desktop-template.desktop"
+      },
+      "pacman": {
+        "desktopTemplate": "linux/desktop-template.desktop"
+      }
+    }
   }
 }

@@ -1,53 +1,15 @@
 import { jsPDF } from 'jspdf'
-import type { ScheduleClass, ScheduleMeeting, WeeklySchedule } from '../types/schedule'
+import type { WeeklySchedule } from '../types/schedule'
 import { saveStudyTrackerFile } from './fileSave'
-
-export interface SchedulePaletteItem {
-  background: string
-  accent: string
-}
-
-export const SCHEDULE_PALETTE: SchedulePaletteItem[] = [
-  { background: '#dce7e0', accent: '#6f8878' },
-  { background: '#d8e9ee', accent: '#6b91a1' },
-  { background: '#ffe6cc', accent: '#c58b55' },
-  { background: '#f7d9d2', accent: '#c77f70' },
-  { background: '#e5def1', accent: '#8e7baa' },
-  { background: '#efd9e5', accent: '#b17f98' },
-  { background: '#faedbd', accent: '#b49a4b' },
-  { background: '#d2eee4', accent: '#61a38a' },
-  { background: '#dfe4e8', accent: '#7b8998' },
-  { background: '#eadbd2', accent: '#a47f6a' },
-]
-
-export const WEEKDAYS = [
-  { tr: 'Pazartesi', en: 'Monday', shortTr: 'Pzt', shortEn: 'Mon', code: 'MO' },
-  { tr: 'Salı', en: 'Tuesday', shortTr: 'Sal', shortEn: 'Tue', code: 'TU' },
-  { tr: 'Çarşamba', en: 'Wednesday', shortTr: 'Çar', shortEn: 'Wed', code: 'WE' },
-  { tr: 'Perşembe', en: 'Thursday', shortTr: 'Per', shortEn: 'Thu', code: 'TH' },
-  { tr: 'Cuma', en: 'Friday', shortTr: 'Cum', shortEn: 'Fri', code: 'FR' },
-  { tr: 'Cumartesi', en: 'Saturday', shortTr: 'Cmt', shortEn: 'Sat', code: 'SA' },
-  { tr: 'Pazar', en: 'Sunday', shortTr: 'Paz', shortEn: 'Sun', code: 'SU' },
-] as const
-
-export function timeToMinutes(value: string): number {
-  const [hours, minutes] = value.split(':').map(Number)
-  return hours * 60 + minutes
-}
-
-export function formatScheduleTime(
-  value: string,
-  use12Hour: boolean,
-  language: 'tr' | 'en',
-): string {
-  const [hour, minute] = value.split(':').map(Number)
-  if (!use12Hour) return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
-  const suffix = hour < 12 ? 'AM' : 'PM'
-  const displayHour = hour % 12 || 12
-  return language === 'tr'
-    ? `${displayHour}:${String(minute).padStart(2, '0')} ${suffix}`
-    : `${displayHour}:${String(minute).padStart(2, '0')} ${suffix}`
-}
+import { registerScheduleFonts } from './pdfFonts'
+import {
+  SCHEDULE_PALETTE,
+  WEEKDAYS,
+  formatScheduleTime,
+  meetingsForDay,
+  timeToMinutes,
+  visibleDays,
+} from './schedule'
 
 function safeFileName(value: string): string {
   const cleaned = value
@@ -59,48 +21,6 @@ function safeFileName(value: string): string {
   return cleaned || 'haftalik-program'
 }
 
-function visibleDays(schedule: WeeklySchedule): number[] {
-  return schedule.showWeekends ? [0, 1, 2, 3, 4, 5, 6] : [0, 1, 2, 3, 4]
-}
-
-interface PositionedMeeting {
-  classItem: ScheduleClass
-  meeting: ScheduleMeeting
-  start: number
-  end: number
-  lane: number
-  laneCount: number
-}
-
-function meetingsForDay(
-  classes: ScheduleClass[],
-  day: number,
-  visibleStart: number,
-  visibleEnd: number,
-): PositionedMeeting[] {
-  const items = classes.flatMap((classItem) =>
-    classItem.meetings
-      .filter((meeting) => meeting.days.includes(day))
-      .map((meeting) => ({
-        classItem,
-        meeting,
-        start: Math.max(timeToMinutes(meeting.startTime), visibleStart),
-        end: Math.min(timeToMinutes(meeting.endTime), visibleEnd),
-      }))
-      .filter((meeting) => meeting.end > meeting.start),
-  ).sort((a, b) => a.start - b.start || a.end - b.end)
-
-  const laneEnds: number[] = []
-  const assigned = items.map((item) => {
-    let lane = laneEnds.findIndex((end) => end <= item.start)
-    if (lane === -1) lane = laneEnds.length
-    laneEnds[lane] = item.end
-    return { ...item, lane }
-  })
-  const laneCount = Math.max(1, laneEnds.length)
-  return assigned.map((item) => ({ ...item, laneCount }))
-}
-
 function rgb(hex: string): [number, number, number] {
   const normalized = hex.replace('#', '')
   return [
@@ -108,30 +28,6 @@ function rgb(hex: string): [number, number, number] {
     Number.parseInt(normalized.slice(2, 4), 16),
     Number.parseInt(normalized.slice(4, 6), 16),
   ]
-}
-
-async function loadFontAsBase64(path: string): Promise<string> {
-  const response = await fetch(path)
-  if (!response.ok) throw new Error(`Font dosyası yüklenemedi: ${path}`)
-  const bytes = new Uint8Array(await response.arrayBuffer())
-  const chunks: string[] = []
-  const chunkSize = 0x8000
-  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-    chunks.push(String.fromCharCode(...bytes.subarray(offset, offset + chunkSize)))
-  }
-  return btoa(chunks.join(''))
-}
-
-async function registerFonts(pdf: jsPDF): Promise<void> {
-  const fontDirectory = `${import.meta.env.BASE_URL}fonts/`
-  const [regular, bold] = await Promise.all([
-    loadFontAsBase64(`${fontDirectory}Helvetica.ttf`),
-    loadFontAsBase64(`${fontDirectory}Helvetica-Bold.ttf`),
-  ])
-  pdf.addFileToVFS('Schedule-Helvetica-Regular.ttf', regular)
-  pdf.addFont('Schedule-Helvetica-Regular.ttf', 'ScheduleHelvetica', 'normal')
-  pdf.addFileToVFS('Schedule-Helvetica-Bold.ttf', bold)
-  pdf.addFont('Schedule-Helvetica-Bold.ttf', 'ScheduleHelvetica', 'bold')
 }
 
 function titleFor(schedule: WeeklySchedule, language: 'tr' | 'en'): string {
@@ -146,7 +42,7 @@ export async function exportSchedulePdf(
   language: 'tr' | 'en',
 ): Promise<string | null> {
   const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true })
-  await registerFonts(pdf)
+  await registerScheduleFonts(pdf)
 
   const pageWidth = pdf.internal.pageSize.getWidth()
   const pageHeight = pdf.internal.pageSize.getHeight()
@@ -206,7 +102,7 @@ export async function exportSchedulePdf(
     const hh = Math.floor(minute / 60)
     const mm = minute % 60
     const tick = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`
-    pdf.text(formatScheduleTime(tick, schedule.use12Hour, language), margin + timeGutter - 2, y + 1.8, { align: 'right' })
+    pdf.text(formatScheduleTime(tick, false, language), margin + timeGutter - 2, y + 1.8, { align: 'right' })
   }
 
   pdf.setDrawColor(216, 220, 216)
@@ -252,7 +148,7 @@ export async function exportSchedulePdf(
           pdf.setFont('ScheduleHelvetica', 'normal')
           pdf.setFontSize(4.9)
           pdf.setTextColor(75, 85, 78)
-          const timeText = `${formatScheduleTime(event.meeting.startTime, schedule.use12Hour, language)}–${formatScheduleTime(event.meeting.endTime, schedule.use12Hour, language)}`
+          const timeText = `${formatScheduleTime(event.meeting.startTime, false, language)}–${formatScheduleTime(event.meeting.endTime, false, language)}`
           pdf.text(timeText, x + 2, timeY, { maxWidth: innerWidth })
         }
       } else {
@@ -370,7 +266,7 @@ export async function exportSchedulePng(
   for (let minute = start; minute <= end; minute += 60) {
     const y = plotTop + ((minute - start) / totalMinutes) * plotHeight
     const tick = `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`
-    context.fillText(formatScheduleTime(tick, schedule.use12Hour, language), chartX - 18, y)
+    context.fillText(formatScheduleTime(tick, false, language), chartX - 18, y)
     context.strokeStyle = '#dce1dc'
     context.lineWidth = 2
     context.beginPath()
@@ -431,7 +327,7 @@ export async function exportSchedulePng(
         context.font = '400 16px Helvetica, Arial, sans-serif'
         context.fillStyle = '#566259'
         context.fillText(
-          `${formatScheduleTime(event.meeting.startTime, schedule.use12Hour, language)}–${formatScheduleTime(event.meeting.endTime, schedule.use12Hour, language)}`,
+          `${formatScheduleTime(event.meeting.startTime, false, language)}–${formatScheduleTime(event.meeting.endTime, false, language)}`,
           x + padding,
           timeTop,
           width - padding * 2,

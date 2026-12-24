@@ -1,5 +1,14 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-ssr/
+build/
+*.tsbuildinfo
+
 # Logs
-logs
+logs/
 *.log
 npm-debug.log*
 yarn-debug.log*
@@ -7,22 +16,66 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
-*.local
+# Test / coverage output
+coverage/
+.vitest/
+.nyc_output/
 
-# Editor directories and files
+# Local env files
+.env
+.env.*
+!.env.example
+
+# Local editor / OS files
 .vscode/*
 !.vscode/extensions.json
-.idea
+.idea/
 .DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
+Thumbs.db
+*.swp
+*.swo
+*.local
 
-# Tauri build artifacts
-/src-tauri/target
-/src-tauri/gen
+# Tauri / Rust build artifacts
+/src-tauri/target/
+/src-tauri/gen/
+*.rs.bk
+
+# KDE Plasma widget build artifacts
+/plasma-widget/helper/target/
+/plasma-widget/*.plasmoid
+/plasma-widget/package/contents/bin/*
+!/plasma-widget/package/contents/bin/.gitignore
+
+# Tauri generated mobile projects
+src-tauri/gen/android/
+src-tauri/gen/apple/
+
+# Compiled / packaged artifacts
+/build-output/
+*.apk
+*.aab
+*.AppImage
+*.deb
+*.rpm
+*.pkg.tar.zst
+*.tar.gz
+*.zip
+
+# Android / Gradle build artifacts
+.gradle/
+*.keystore
+*.jks
+
+# AUR makepkg outputs
+/packaging/aur/calisma-defteri/src/
+/packaging/aur/calisma-defteri/pkg/
+/packaging/aur/calisma-defteri/*.pkg.tar.zst
+
+# Local caches / temporary files
+.cache/
+.tmp/
+tmp/
+*.bak
+*.orig
+*.rej

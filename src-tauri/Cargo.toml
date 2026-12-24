@@ -1,8 +1,9 @@
 [package]
 name = "calisma-defteri"
 version = "1.0.0"
-description = "Calisma Defteri desktop application"
-authors = ["OpenAI"]
+description = "Çalışma Defteri — yerel öncelikli çalışma takip uygulaması"
+authors = ["yeetakn"]
+license = "MIT"
 edition = "2021"
 
 [build-dependencies]
@@ -13,4 +14,14 @@ tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rusqlite = { version = "0.37", features = ["bundled"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
 notify-rust = "4"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+ndk-context = "0.1"
+
+[lib]
+name = "calisma_defteri"
+crate-type = ["staticlib", "cdylib", "rlib"]

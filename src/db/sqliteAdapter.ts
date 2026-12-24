@@ -5,7 +5,7 @@ export function isSqliteRuntime(): boolean {
   return isTauri()
 }
 
-type StoreName = 'categories' | 'subjects' | 'records' | 'settings'
+type StoreName = 'categories' | 'subjects' | 'records' | 'settings' | 'resources' | 'courseResources'
 type SqlParameter = string | number | boolean | null
 interface SqlStatement {
   sql: string
@@ -21,11 +21,14 @@ const TABLES: Record<StoreName, { table: string; key: string }> = {
   subjects: { table: 'subjects', key: 'id' },
   records: { table: 'records', key: 'id' },
   settings: { table: 'settings', key: 'key' },
+  resources: { table: 'resources', key: 'id' },
+  courseResources: { table: 'course_resources', key: 'id' },
 }
 
 const INDEX_COLUMNS: Partial<Record<StoreName, Record<string, string>>> = {
   subjects: { 'by-exam-type': 'exam_type', 'by-category': 'category_id' },
   records: { 'by-date': 'date', 'by-subject': 'subject_id' },
+  courseResources: { 'by-subject': 'subject_id', 'by-resource': 'resource_id' },
 }
 
 async function selectRows<T extends SqlRow = SqlRow>(sql: string, params: SqlParameter[] = []): Promise<T[]> {
@@ -87,6 +90,20 @@ function statementForWrite(store: StoreName, value: unknown, insertOnly: boolean
         : 'INSERT INTO settings (key, data_json) VALUES ($1, $2) ON CONFLICT(key) DO UPDATE SET data_json = excluded.data_json'
       params = [key, json]
       break
+    case 'resources':
+      sql = insertOnly
+        ? 'INSERT INTO resources (id, data_json) VALUES ($1, $2)'
+        : 'INSERT INTO resources (id, data_json) VALUES ($1, $2) ON CONFLICT(id) DO UPDATE SET data_json = excluded.data_json'
+      params = [key, json]
+      break
+    case 'courseResources': {
+      const row = value as { resourceId: string; subjectId: string }
+      sql = insertOnly
+        ? 'INSERT INTO course_resources (id, resource_id, subject_id, data_json) VALUES ($1, $2, $3, $4)'
+        : 'INSERT INTO course_resources (id, resource_id, subject_id, data_json) VALUES ($1, $2, $3, $4) ON CONFLICT(id) DO UPDATE SET resource_id = excluded.resource_id, subject_id = excluded.subject_id, data_json = excluded.data_json'
+      params = [key, row.resourceId, row.subjectId, json]
+      break
+    }
   }
   return { sql, params }
 }

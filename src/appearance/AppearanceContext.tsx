@@ -5,6 +5,7 @@ import { getSettings, saveSetting } from '../db/database'
 export type ThemeMode = 'light' | 'dark'
 export type AccentName = 'green' | 'blue' | 'violet' | 'rose' | 'amber' | 'teal'
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const ACCENT_PALETTE: { id: AccentName; label: string; labelEn: string; color: string }[] = [
   { id: 'green', label: 'Yeşil', labelEn: 'Green', color: '#356a46' },
   { id: 'blue', label: 'Mavi', labelEn: 'Blue', color: '#355f9a' },
@@ -62,6 +63,11 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark')
+    if (document.documentElement.classList.contains('android-ui')) {
+      void import('@tauri-apps/api/window')
+        .then(({ getCurrentWindow }) => getCurrentWindow().setTheme(theme))
+        .catch(() => undefined)
+    }
     const selected = ACCENT_PALETTE.find((item) => item.id === accent) ?? ACCENT_PALETTE[0]
     document.documentElement.style.setProperty('--accent-color', selected.color)
     document.documentElement.style.setProperty(
@@ -102,6 +108,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   return <AppearanceContext.Provider value={value}>{children}</AppearanceContext.Provider>
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAppearance() {
   const value = useContext(AppearanceContext)
   if (!value) throw new Error('useAppearance must be used inside AppearanceProvider')

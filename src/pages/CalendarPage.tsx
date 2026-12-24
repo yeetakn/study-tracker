@@ -13,7 +13,6 @@ import {
   startOfWeek,
   subMonths,
 } from 'date-fns'
-import { enUS, tr } from 'date-fns/locale'
 import { useI18n, type Language } from '../localization/i18n'
 import {
   CalendarDays,
@@ -27,11 +26,14 @@ import {
 } from 'lucide-react'
 import StudyRecordForm from '../components/StudyRecordForm'
 import { getStudyTopics } from '../services/topics'
+import { errorMessage } from '../utils/errors'
+import { useConfirm } from '../components/ConfirmDialog'
 import {
   deleteStudyRecord,
   getStudyRecordsByDate,
   getStudyRecordsForDateRange,
   getCategories,
+  getResources,
   getSubjects,
   saveStudyRecord,
 } from '../db/database'
@@ -42,38 +44,21 @@ import type {
   StudyRecordDraft,
   StudyTopic,
 } from '../types/study'
-
-function getDateLocale(language: Language) {
-  return language === 'tr' ? tr : enUS
-}
-
-function getNumberLocale(language: Language) {
-  return language === 'tr' ? 'tr-TR' : 'en-US'
-}
-
-function capitalizeFirst(value: string, language: Language) {
-  return value.charAt(0).toLocaleUpperCase(getNumberLocale(language)) + value.slice(1)
-}
+import {
+  capitalizeFirst,
+  dateFromKey,
+  dateLocale as getDateLocale,
+  formatLongDateDisplay,
+  numberLocale as getNumberLocale,
+} from '../utils/datetime'
 
 function formatDate(date: Date, language: Language) {
-  return capitalizeFirst(
-    format(date, 'EEEE, d MMMM yyyy', { locale: getDateLocale(language) }),
-    language,
-  )
-}
-
-// YYYY-MM-DD değerini UTC'ye çevirmeden yerel tarihe dönüştür.
-function dateFromKey(key: string): Date {
-  const [year, month, day] = key.split('-').map(Number)
-  return new Date(year, month - 1, day, 12)
-}
-
-function getErrorMessage(error: unknown, fallbackMessage: string) {
-  return error instanceof Error ? error.message : fallbackMessage
+  return formatLongDateDisplay(date, language)
 }
 
 export default function CalendarPage() {
   const { language, t } = useI18n()
+  const confirm = useConfirm()
   const weekdays = language === 'tr'
     ? ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz']
     : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -85,6 +70,7 @@ export default function CalendarPage() {
   const [subjects, setSubjects] = useState<Subject[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [topics, setTopics] = useState<StudyTopic[]>([])
+  const [resourceNameById, setResourceNameById] = useState<Map<string, string>>(new Map())
   const [selectedRecords, setSelectedRecords] = useState<StudyRecord[]>([])
   const [monthRecords, setMonthRecords] = useState<StudyRecord[]>([])
   const [editingRecord, setEditingRecord] = useState<StudyRecord | undefined>()
@@ -92,6 +78,7 @@ export default function CalendarPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const [recordQuery, setRecordQuery] = useState('')
   const [refreshToken, setRefreshToken] = useState(0)
 
   const selectedDateKey = format(selectedDate, 'yyyy-MM-dd')
@@ -114,18 +101,20 @@ export default function CalendarPage() {
 
     async function loadSubjects() {
       try {
-        const [result, loadedCategories, loadedTopics] = await Promise.all([
+        const [result, loadedCategories, loadedTopics, loadedResources] = await Promise.all([
           getSubjects(),
           getCategories(),
           getStudyTopics(),
+          getResources(),
         ])
         if (!cancelled) {
           setSubjects(result)
           setCategories(loadedCategories)
           setTopics(loadedTopics)
+          setResourceNameById(new Map(loadedResources.map((resource) => [resource.id, resource.name])))
         }
       } catch (caught) {
-        if (!cancelled) setError(getErrorMessage(caught, t('calendar.genericError')))
+        if (!cancelled) setError(errorMessage(caught, t('calendar.genericError')))
       }
     }
 
@@ -147,7 +136,7 @@ export default function CalendarPage() {
         )
         if (!cancelled) setMonthRecords(result)
       } catch (caught) {
-        if (!cancelled) setError(getErrorMessage(caught, t('calendar.genericError')))
+        if (!cancelled) setError(errorMessage(caught, t('calendar.genericError')))
       }
     }
 
@@ -169,7 +158,7 @@ export default function CalendarPage() {
         const result = await getStudyRecordsByDate(selectedDateKey)
         if (!cancelled) setSelectedRecords(result)
       } catch (caught) {
-        if (!cancelled) setError(getErrorMessage(caught, t('calendar.genericError')))
+        if (!cancelled) setError(errorMessage(caught, t('calendar.genericError')))
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -221,9 +210,13 @@ export default function CalendarPage() {
   }
 
   async function handleDelete(record: StudyRecord) {
-    const confirmed = window.confirm(
-      `${t('calendar.deleteConfirmPrefix')}${record.topic}${t('calendar.deleteConfirmSuffix')}`,
-    )
+    const confirmed = await confirm({
+      title: t('confirm.deleteTitle'),
+      description: `${t('calendar.deleteConfirmPrefix')}${record.topic}${t('calendar.deleteConfirmSuffix')}`,
+      confirmLabel: t('confirm.delete'),
+      cancelLabel: t('confirm.cancel'),
+      danger: true,
+    })
 
     if (!confirmed) return
 
@@ -239,7 +232,7 @@ export default function CalendarPage() {
       setMessage(t('calendar.deleteSuccess'))
       setRefreshToken((value) => value + 1)
     } catch (caught) {
-      setError(getErrorMessage(caught, t('calendar.genericError')))
+      setError(errorMessage(caught, t('calendar.genericError')))
     }
   }
 
@@ -268,6 +261,15 @@ export default function CalendarPage() {
     const subject = subjects.find((item) => item.id === record.subjectId)
     return categories.find((category) => category.id === subject?.categoryId)?.name ?? t('calendar.uncategorized')
   }
+
+  const query = recordQuery.trim().toLocaleLowerCase('tr-TR')
+  const visibleSelectedRecords = query
+    ? selectedRecords.filter((record) =>
+        record.topic.toLocaleLowerCase('tr-TR').includes(query) ||
+        (record.source ?? '').toLocaleLowerCase('tr-TR').includes(query) ||
+        subjectName(record).toLocaleLowerCase('tr-TR').includes(query),
+      )
+    : selectedRecords
 
   return (
     <section className="space-y-6">
@@ -450,6 +452,17 @@ export default function CalendarPage() {
               </button>
             </div>
 
+            {selectedRecords.length > 0 && (
+              <input
+                type="search"
+                value={recordQuery}
+                onChange={(event) => setRecordQuery(event.target.value)}
+                placeholder={t('calendar.searchPlaceholder')}
+                aria-label={t('calendar.searchPlaceholder')}
+                className="mt-4 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 outline-none transition focus:border-[#789f82] focus:ring-2 focus:ring-[#789f82]/15"
+              />
+            )}
+
             {!loading && selectedRecords.length === 0 && (
               <div className="mt-5 rounded-xl border border-dashed border-slate-200 bg-[#fafbf9] px-4 py-7 text-center">
                 <div className="mx-auto flex size-10 items-center justify-center rounded-xl bg-white text-slate-400 shadow-sm">
@@ -464,8 +477,14 @@ export default function CalendarPage() {
               </div>
             )}
 
+            {!loading && selectedRecords.length > 0 && visibleSelectedRecords.length === 0 && (
+              <p className="mt-5 rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-xs text-slate-500">
+                {t('calendar.noMatches')}
+              </p>
+            )}
+
             <div className="mt-4 space-y-3">
-              {selectedRecords.map((record) => {
+              {visibleSelectedRecords.map((record) => {
                 const resultCounts = [
                   record.correctCount !== undefined
                     ? `${t('calendar.correct')} ${record.correctCount}`
@@ -499,6 +518,11 @@ export default function CalendarPage() {
                         {record.source && (
                           <p className="mt-1 break-words text-[11px] text-slate-500">
                             {record.source}
+                          </p>
+                        )}
+                        {record.resourceId && resourceNameById.get(record.resourceId) && (
+                          <p className="mt-1 inline-flex rounded-md bg-[#f3f7f3] px-2 py-1 text-[10px] font-medium text-[#426b52]">
+                            {resourceNameById.get(record.resourceId)}
                           </p>
                         )}
                       </div>

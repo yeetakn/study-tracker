@@ -1,0 +1,3 @@
+# The helper binary is built from ../helper by build.sh / install.sh.
+*
+!.gitignore

@@ -1,0 +1,43 @@
+# Maintainer: yeetakn <yeetakn@gmail.com>
+
+pkgname=calisma-defteri
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='Çalışma defteri: yerel öncelikli çalışma takibi, YKS ve planlama uygulaması'
+arch=('x86_64')
+url='https://github.com/yeetakn/study-tracker'
+license=('MIT')
+depends=(
+  'gtk3'
+  'libsoup3'
+  'librsvg'
+  'openssl'
+  'webkit2gtk-4.1'
+)
+makedepends=(
+  'nodejs'
+  'npm'
+  'rust'
+)
+optdepends=(
+  'kpackage: KDE Plasma YKS geri sayım widgetını kurmak için'
+  'plasma-desktop: KDE Plasma widgetını masaüstüne eklemek için'
+)
+# makepkg's LTO flags break linking of the bundled SQLite C objects.
+options=('!lto')
+source=("git+https://github.com/yeetakn/study-tracker.git#tag=v$pkgver")
+sha256sums=('SKIP')
+
+build() {
+  cd study-tracker
+  npm ci
+  npm run tauri -- build --ci --bundles pacman
+}
+
+package() {
+  local bundle="study-tracker/src-tauri/target/release/bundle/pacman/Calisma Defteri_${pkgver}_x86_64/data"
+
+  install -d "$pkgdir"
+  cp -a "$bundle/." "$pkgdir/"
+  install -Dm644 study-tracker/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

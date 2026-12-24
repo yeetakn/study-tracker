@@ -4,10 +4,11 @@ import type {
   Subject,
   StudyRecord,
 } from './study'
+import type { CourseResource, Resource } from './resource'
 
 export interface BackupPayload {
   format: 'calisma-defteri-backup'
-  backupVersion: 2
+  backupVersion: 3
   appVersion: string
   createdAt: string
   data: {
@@ -15,6 +16,8 @@ export interface BackupPayload {
     subjects: Subject[]
     records: StudyRecord[]
     settings: AppSetting[]
+    resources: Resource[]
+    courseResources: CourseResource[]
   }
 }
 
@@ -24,4 +27,6 @@ export interface BackupImportResult {
   recordsAdded: number
   recordsSkipped: number
   settingsAdded: number
+  resourcesAdded: number
+  courseResourcesAdded: number
 }

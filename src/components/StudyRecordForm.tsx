@@ -1,6 +1,9 @@
 import { BookOpen, Save, X } from 'lucide-react'
 import { useState } from 'react'
 import { useI18n } from '../localization/i18n'
+import { getResourcesForSubject } from '../db/database'
+import { useAsyncData } from '../hooks/useAsyncData'
+import TurkishDateInput from './TurkishDateInput'
 import type { SubmitEvent } from 'react'
 import type {
   Category,
@@ -84,6 +87,7 @@ const [selectedCategoryId, setSelectedCategoryId] = useState(() => {
     initialRecord?.blankCount?.toString() ?? '',
   )
   const [notes, setNotes] = useState(initialRecord?.notes ?? '')
+  const [resourceId, setResourceId] = useState(initialRecord?.resourceId ?? '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -100,6 +104,16 @@ const availableSubjects = subjects.filter((subject) => {
   )
     ? subjectId
     : (availableSubjects[0]?.id ?? '')
+
+  const { data: resourceEntries } = useAsyncData(
+    () =>
+      selectedSubjectId
+        ? getResourcesForSubject(selectedSubjectId)
+        : Promise.resolve([]),
+    `form-resources:${selectedSubjectId}`,
+    '',
+  )
+  const subjectResources = resourceEntries ?? []
 
   const subjectTopics = topics.filter((item) => item.subjectId === selectedSubjectId)
   const usesCustomTopic = subjectTopics.length === 0 || topicSelection === CUSTOM_TOPIC_OPTION
@@ -181,6 +195,7 @@ await onSave(
     subjectId: selectedSubjectId,
     topic: topic.trim(),
     source: source.trim() || undefined,
+    resourceId: resourceId || undefined,
     questionCount: total,
     correctCount: correct,
     incorrectCount: incorrect,
@@ -233,11 +248,10 @@ await onSave(
           <label htmlFor="record-date" className={labelClass}>
             {t('recordForm.date')}
           </label>
-          <input
+          <TurkishDateInput
             id="record-date"
-            type="date"
             value={date}
-            onChange={(event) => setDate(event.target.value)}
+            onChange={setDate}
             required
             className={inputClass}
           />
@@ -256,6 +270,7 @@ await onSave(
       setSubjectId('')
       setTopicSelection('')
       setCustomTopic('')
+      setResourceId('')
     }}
     className={inputClass}
   >
@@ -281,6 +296,7 @@ await onSave(
       setSubjectId(event.target.value)
       setTopicSelection('')
       setCustomTopic('')
+      setResourceId('')
     }}
     required
     disabled={availableSubjects.length === 0}
@@ -335,6 +351,30 @@ await onSave(
           {subjectTopics.length === 0 && (
             <p className="mt-1.5 text-[10px] leading-4 text-slate-400">
               {t('recordForm.noTopicsHint')}
+            </p>
+          )}
+        </div>
+
+        <div>
+          <label htmlFor="record-resource" className={labelClass}>
+            {t('recordForm.resource')}
+          </label>
+          <select
+            id="record-resource"
+            value={resourceId}
+            onChange={(event) => setResourceId(event.target.value)}
+            className={inputClass}
+          >
+            <option value="">{t('recordForm.noResource')}</option>
+            {subjectResources.map(({ resource }) => (
+              <option key={resource.id} value={resource.id}>
+                {resource.name}
+              </option>
+            ))}
+          </select>
+          {subjectResources.length === 0 && (
+            <p className="mt-1.5 text-[10px] leading-4 text-slate-400">
+              {t('recordForm.noResourcesHint')}
             </p>
           )}
         </div>

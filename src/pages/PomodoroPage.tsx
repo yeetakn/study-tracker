@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   Bell,
   BellOff,
@@ -14,328 +14,43 @@ import {
   VolumeX,
   X,
 } from 'lucide-react'
-import { invoke, isTauri } from '@tauri-apps/api/core'
-import { getSettings, saveSetting } from '../db/database'
+import { isTauri } from '@tauri-apps/api/core'
 import { useI18n } from '../localization/i18n'
-
-type PomodoroMode = 'focus' | 'shortBreak' | 'longBreak'
-
-type PomodoroPreferences = {
-  focusMinutes: number
-  shortBreakMinutes: number
-  longBreakMinutes: number
-  longBreakEvery: number
-  soundEnabled: boolean
-  notificationsEnabled: boolean
-}
-
-type TimerSnapshot = {
-  mode: PomodoroMode
-  isRunning: boolean
-  remainingSeconds: number
-  endsAt: number | null
-  completedInCycle: number
-  todayKey: string
-  completedToday: number
-  focusMinutesToday: number
-  totalCompleted: number
-}
-
-const PREFERENCES_KEY = 'pomodoro.preferences'
-const TIMER_KEY = 'pomodoro.timer'
-
-const DEFAULT_PREFERENCES: PomodoroPreferences = {
-  focusMinutes: 25,
-  shortBreakMinutes: 5,
-  longBreakMinutes: 15,
-  longBreakEvery: 4,
-  soundEnabled: true,
-  notificationsEnabled: false,
-}
-
-function localDateKey() {
-  const now = new Date()
-  const year = now.getFullYear()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
-function durationForMode(mode: PomodoroMode, preferences: PomodoroPreferences) {
-  if (mode === 'focus') return preferences.focusMinutes * 60
-  if (mode === 'shortBreak') return preferences.shortBreakMinutes * 60
-  return preferences.longBreakMinutes * 60
-}
-
-function createInitialTimer(preferences: PomodoroPreferences): TimerSnapshot {
-  return {
-    mode: 'focus',
-    isRunning: false,
-    remainingSeconds: preferences.focusMinutes * 60,
-    endsAt: null,
-    completedInCycle: 0,
-    todayKey: localDateKey(),
-    completedToday: 0,
-    focusMinutesToday: 0,
-    totalCompleted: 0,
-  }
-}
-
-function parsePreferences(value: unknown): PomodoroPreferences {
-  if (!value || typeof value !== 'object') return DEFAULT_PREFERENCES
-  const input = value as Partial<PomodoroPreferences>
-  const validMinutes = (candidate: unknown, fallback: number, max: number) =>
-    typeof candidate === 'number' && Number.isInteger(candidate) && candidate >= 1 && candidate <= max
-      ? candidate
-      : fallback
-
-  return {
-    focusMinutes: validMinutes(input.focusMinutes, 25, 180),
-    shortBreakMinutes: validMinutes(input.shortBreakMinutes, 5, 60),
-    longBreakMinutes: validMinutes(input.longBreakMinutes, 15, 90),
-    longBreakEvery: validMinutes(input.longBreakEvery, 4, 12),
-    soundEnabled: typeof input.soundEnabled === 'boolean' ? input.soundEnabled : true,
-    notificationsEnabled: typeof input.notificationsEnabled === 'boolean' ? input.notificationsEnabled : false,
-  }
-}
-
-function parseTimer(value: unknown, preferences: PomodoroPreferences): TimerSnapshot {
-  const initial = createInitialTimer(preferences)
-  if (!value || typeof value !== 'object') return initial
-  const input = value as Partial<TimerSnapshot>
-  const mode: PomodoroMode = input.mode === 'shortBreak' || input.mode === 'longBreak' ? input.mode : 'focus'
-  const todayKey = typeof input.todayKey === 'string' ? input.todayKey : localDateKey()
-  const isSameDay = todayKey === localDateKey()
-  const completedInCycle = Number.isInteger(input.completedInCycle) && Number(input.completedInCycle) >= 0
-    ? Number(input.completedInCycle) % preferences.longBreakEvery
-    : 0
-
-  return {
-    mode,
-    isRunning: input.isRunning === true && typeof input.endsAt === 'number',
-    remainingSeconds: Number.isFinite(input.remainingSeconds) && Number(input.remainingSeconds) >= 0
-      ? Math.floor(Number(input.remainingSeconds))
-      : durationForMode(mode, preferences),
-    endsAt: typeof input.endsAt === 'number' ? input.endsAt : null,
-    completedInCycle,
-    todayKey: localDateKey(),
-    completedToday: isSameDay && Number.isInteger(input.completedToday) ? Math.max(0, Number(input.completedToday)) : 0,
-    focusMinutesToday: isSameDay && Number.isFinite(input.focusMinutesToday) ? Math.max(0, Number(input.focusMinutesToday)) : 0,
-    totalCompleted: Number.isInteger(input.totalCompleted) ? Math.max(0, Number(input.totalCompleted)) : 0,
-  }
-}
-
-function formatTime(totalSeconds: number) {
-  const safe = Math.max(0, Math.floor(totalSeconds))
-  const minutes = Math.floor(safe / 60)
-  const seconds = safe % 60
-  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
-}
-
-let completionAudioContext: AudioContext | null = null
-
-function unlockCompletionAudio() {
-  try {
-    if (!completionAudioContext && window.AudioContext) {
-      completionAudioContext = new window.AudioContext()
-    }
-    if (completionAudioContext?.state === 'suspended') {
-      void completionAudioContext.resume()
-    }
-  } catch (error) {
-    console.warn('Pomodoro ses bağlamı başlatılamadı.', error)
-  }
-}
-
-function playCompletionSound() {
-  try {
-    const context = completionAudioContext
-    if (!context) return
-    const oscillator = context.createOscillator()
-    const gain = context.createGain()
-    oscillator.type = 'sine'
-    oscillator.frequency.setValueAtTime(660, context.currentTime)
-    oscillator.frequency.setValueAtTime(880, context.currentTime + 0.16)
-    gain.gain.setValueAtTime(0.0001, context.currentTime)
-    gain.gain.exponentialRampToValueAtTime(0.12, context.currentTime + 0.02)
-    gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.42)
-    oscillator.connect(gain)
-    gain.connect(context.destination)
-    oscillator.start()
-    oscillator.stop(context.currentTime + 0.45)
-  } catch (error) {
-    console.warn('Pomodoro sesi çalınamadı.', error)
-  }
-}
+import { durationForMode, formatTime, type PomodoroMode } from '../services/pomodoro'
+import { usePomodoro } from '../app/PomodoroProvider'
 
 export default function PomodoroPage() {
   const { t, language } = useI18n()
-  const [preferences, setPreferences] = useState<PomodoroPreferences>(DEFAULT_PREFERENCES)
-  const [timer, setTimer] = useState<TimerSnapshot>(() => createInitialTimer(DEFAULT_PREFERENCES))
-  const [isReady, setIsReady] = useState(false)
+  const {
+    preferences,
+    timer,
+    isReady,
+    loadError,
+    notificationError,
+    setMode,
+    startTimer,
+    pauseTimer,
+    resetTimer,
+    skipPhase,
+    updatePreference,
+    restoreDefaults,
+    requestNotifications,
+    unlockAudio,
+  } = usePomodoro()
   const [showSettings, setShowSettings] = useState(false)
-  const [loadError, setLoadError] = useState('')
-  const [notificationError, setNotificationError] = useState('')
-  const timerRef = useRef(timer)
-  const preferencesRef = useRef(preferences)
-
-  useEffect(() => {
-    preferencesRef.current = preferences
-  }, [preferences])
-
-  const commitTimer = useCallback((next: TimerSnapshot, persist = true) => {
-    timerRef.current = next
-    setTimer(next)
-    if (persist) {
-      void saveSetting(TIMER_KEY, JSON.stringify(next)).catch((error: unknown) => {
-        console.error('Pomodoro durumu kaydedilemedi.', error)
-      })
-    }
-  }, [])
-
-  useEffect(() => {
-    let cancelled = false
-    async function load() {
-      try {
-        const settings = await getSettings()
-        const savedPreferences = settings.find((item) => item.key === PREFERENCES_KEY)?.value
-        const savedTimer = settings.find((item) => item.key === TIMER_KEY)?.value
-        const nextPreferences = parsePreferences(
-          typeof savedPreferences === 'string' ? JSON.parse(savedPreferences) : undefined,
-        )
-        let nextTimer = parseTimer(
-          typeof savedTimer === 'string' ? JSON.parse(savedTimer) : undefined,
-          nextPreferences,
-        )
-
-        if (nextTimer.isRunning && nextTimer.endsAt !== null) {
-          const secondsRemaining = Math.ceil((nextTimer.endsAt - Date.now()) / 1000)
-          if (secondsRemaining > 0) {
-            nextTimer = { ...nextTimer, remainingSeconds: secondsRemaining }
-          } else if (nextTimer.mode === 'focus') {
-            const completedInCycle = nextTimer.completedInCycle + 1
-            const longBreakDue = completedInCycle >= nextPreferences.longBreakEvery
-            nextTimer = {
-              ...nextTimer,
-              mode: longBreakDue ? 'longBreak' : 'shortBreak',
-              isRunning: false,
-              remainingSeconds: durationForMode(longBreakDue ? 'longBreak' : 'shortBreak', nextPreferences),
-              endsAt: null,
-              completedInCycle: longBreakDue ? 0 : completedInCycle,
-              completedToday: nextTimer.completedToday + 1,
-              focusMinutesToday: nextTimer.focusMinutesToday + nextPreferences.focusMinutes,
-              totalCompleted: nextTimer.totalCompleted + 1,
-            }
-          } else {
-            nextTimer = {
-              ...nextTimer,
-              mode: 'focus',
-              isRunning: false,
-              remainingSeconds: durationForMode('focus', nextPreferences),
-              endsAt: null,
-            }
-          }
-        }
-
-        if (cancelled) return
-        setPreferences(nextPreferences)
-        preferencesRef.current = nextPreferences
-        commitTimer(nextTimer)
-        setIsReady(true)
-      } catch (error) {
-        console.error('Pomodoro verileri yüklenemedi.', error)
-        if (!cancelled) {
-          setLoadError(t('pomodoro.loadError'))
-          setIsReady(true)
-        }
-      }
-    }
-    void load()
-    return () => {
-      cancelled = true
-    }
-  }, [commitTimer, t])
-
-  const announceCompletion = useCallback((mode: PomodoroMode) => {
-    const currentPreferences = preferencesRef.current
-    if (currentPreferences.soundEnabled) playCompletionSound()
-    if (currentPreferences.notificationsEnabled) {
-      const title = mode === 'focus' ? t('pomodoro.focusComplete') : t('pomodoro.breakComplete')
-      const body = mode === 'focus' ? t('pomodoro.focusCompleteBody') : t('pomodoro.breakCompleteBody')
-      if (isTauri()) {
-        void invoke('show_desktop_notification', { title, body }).catch((error: unknown) => {
-          console.error('Masaüstü bildirimi gösterilemedi.', error)
-        })
-      } else if ('Notification' in window && Notification.permission === 'granted') {
-        new Notification(title, { body, icon: '/favicon.svg' })
-      }
-    }
-  }, [t])
-
-  useEffect(() => {
-    if (!isReady || !timer.isRunning || timer.endsAt === null) return
-
-    const tick = () => {
-      const current = timerRef.current
-      if (!current.isRunning || current.endsAt === null) return
-      const remaining = Math.ceil((current.endsAt - Date.now()) / 1000)
-      if (remaining > 0) {
-        if (remaining !== current.remainingSeconds) {
-          const updated = { ...current, remainingSeconds: remaining }
-          timerRef.current = updated
-          setTimer(updated)
-        }
-        return
-      }
-
-      const today = localDateKey()
-      const currentForToday = current.todayKey === today
-        ? current
-        : { ...current, todayKey: today, completedToday: 0, focusMinutesToday: 0 }
-      const finishedMode = currentForToday.mode
-      const currentPreferences = preferencesRef.current
-      let next: TimerSnapshot
-      if (finishedMode === 'focus') {
-        const completedInCycle = currentForToday.completedInCycle + 1
-        const longBreakDue = completedInCycle >= currentPreferences.longBreakEvery
-        const nextMode: PomodoroMode = longBreakDue ? 'longBreak' : 'shortBreak'
-        next = {
-          ...currentForToday,
-          mode: nextMode,
-          isRunning: false,
-          remainingSeconds: durationForMode(nextMode, currentPreferences),
-          endsAt: null,
-          completedInCycle: longBreakDue ? 0 : completedInCycle,
-          completedToday: currentForToday.completedToday + 1,
-          focusMinutesToday: currentForToday.focusMinutesToday + currentPreferences.focusMinutes,
-          totalCompleted: currentForToday.totalCompleted + 1,
-        }
-      } else {
-        next = {
-          ...currentForToday,
-          mode: 'focus',
-          isRunning: false,
-          remainingSeconds: durationForMode('focus', currentPreferences),
-          endsAt: null,
-        }
-      }
-      commitTimer(next)
-      announceCompletion(finishedMode)
-    }
-
-    const interval = window.setInterval(tick, 250)
-    tick()
-    return () => window.clearInterval(interval)
-  }, [announceCompletion, commitTimer, isReady, timer.endsAt, timer.isRunning])
 
   const modeColor = 'var(--accent-color)'
   const totalSeconds = durationForMode(timer.mode, preferences)
-  const progress = totalSeconds > 0 ? Math.min(1, Math.max(0, 1 - timer.remainingSeconds / totalSeconds)) : 0
-  const modeLabel = timer.mode === 'focus'
-    ? t('pomodoro.focus')
-    : timer.mode === 'shortBreak'
-      ? t('pomodoro.shortBreak')
-      : t('pomodoro.longBreak')
+  const progress =
+    totalSeconds > 0
+      ? Math.min(1, Math.max(0, 1 - timer.remainingSeconds / totalSeconds))
+      : 0
+  const modeLabel =
+    timer.mode === 'focus'
+      ? t('pomodoro.focus')
+      : timer.mode === 'shortBreak'
+        ? t('pomodoro.shortBreak')
+        : t('pomodoro.longBreak')
 
   const todayMinutesLabel = useMemo(() => {
     const hours = Math.floor(timer.focusMinutesToday / 60)
@@ -344,98 +59,10 @@ export default function PomodoroPage() {
     return `${hours} ${t('pomodoro.hours')} ${minutes} ${t('pomodoro.minutes')}`
   }, [timer.focusMinutesToday, t])
 
-  const updatePreference = async <K extends keyof PomodoroPreferences,>(key: K, value: PomodoroPreferences[K]) => {
-    const next = { ...preferencesRef.current, [key]: value }
-    setPreferences(next)
-    preferencesRef.current = next
-    await saveSetting(PREFERENCES_KEY, JSON.stringify(next))
-
-    const current = timerRef.current
-    if (key === 'longBreakEvery') {
-      const cycleLimit = Number(value)
-      commitTimer({ ...current, completedInCycle: current.completedInCycle % cycleLimit })
-    }
-    if (!current.isRunning && key === 'focusMinutes' && current.mode === 'focus') {
-      const updated = { ...current, remainingSeconds: Number(value) * 60 }
-      commitTimer(updated)
-    } else if (!current.isRunning && key === 'shortBreakMinutes' && current.mode === 'shortBreak') {
-      commitTimer({ ...current, remainingSeconds: Number(value) * 60 })
-    } else if (!current.isRunning && key === 'longBreakMinutes' && current.mode === 'longBreak') {
-      commitTimer({ ...current, remainingSeconds: Number(value) * 60 })
-    }
-  }
-
-  const startTimer = () => {
-    if (preferencesRef.current.soundEnabled) unlockCompletionAudio()
-    const saved = timerRef.current
-    const today = localDateKey()
-    const current = saved.todayKey === today
-      ? saved
-      : { ...saved, todayKey: today, completedToday: 0, focusMinutesToday: 0 }
-    if (current.isRunning) return
-    const next: TimerSnapshot = {
-      ...current,
-      isRunning: true,
-      endsAt: Date.now() + Math.max(1, current.remainingSeconds) * 1000,
-    }
-    commitTimer(next)
-  }
-
-  const pauseTimer = () => {
-    const current = timerRef.current
-    if (!current.isRunning || current.endsAt === null) return
-    const remainingSeconds = Math.max(0, Math.ceil((current.endsAt - Date.now()) / 1000))
-    commitTimer({ ...current, isRunning: false, remainingSeconds, endsAt: null })
-  }
-
-  const resetTimer = () => {
-    const current = timerRef.current
-    commitTimer({
-      ...current,
-      isRunning: false,
-      remainingSeconds: durationForMode(current.mode, preferencesRef.current),
-      endsAt: null,
-    })
-  }
-
-  const skipPhase = () => {
-    const current = timerRef.current
-    const nextMode: PomodoroMode = current.mode === 'focus' ? 'shortBreak' : 'focus'
-    commitTimer({
-      ...current,
-      mode: nextMode,
-      isRunning: false,
-      remainingSeconds: durationForMode(nextMode, preferencesRef.current),
-      endsAt: null,
-    })
-  }
-
-  const requestNotifications = async () => {
-    setNotificationError('')
-    if (preferencesRef.current.notificationsEnabled) {
-      await updatePreference('notificationsEnabled', false)
-      return
-    }
-    if (isTauri()) {
-      try {
-        await invoke('show_desktop_notification', {
-          title: t('pomodoro.notificationTestTitle'),
-          body: t('pomodoro.notificationTestBody'),
-        })
-        await updatePreference('notificationsEnabled', true)
-      } catch (error) {
-        console.error('Masaüstü bildirimi etkinleştirilemedi.', error)
-        setNotificationError(t('pomodoro.notificationError'))
-      }
-      return
-    }
-    if (!('Notification' in window)) return
-    const permission = await Notification.requestPermission()
-    await updatePreference('notificationsEnabled', permission === 'granted')
-    if (permission !== 'granted') setNotificationError(t('pomodoro.notificationError'))
-  }
-
-  const cycleDots = Array.from({ length: preferences.longBreakEvery }, (_, index) => index < timer.completedInCycle)
+  const cycleDots = Array.from(
+    { length: preferences.longBreakEvery },
+    (_, index) => index < timer.completedInCycle,
+  )
 
   return (
     <div className="space-y-6">
@@ -469,13 +96,7 @@ export default function PomodoroPage() {
                   key={mode}
                   type="button"
                   disabled={timer.isRunning}
-                  onClick={() => commitTimer({
-                    ...timerRef.current,
-                    mode,
-                    isRunning: false,
-                    remainingSeconds: durationForMode(mode, preferencesRef.current),
-                    endsAt: null,
-                  })}
+                  onClick={() => setMode(mode)}
                   className={`rounded-lg px-3 py-2 text-xs font-semibold transition sm:px-4 ${timer.mode === mode ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'} disabled:cursor-not-allowed disabled:opacity-60`}
                 >
                   {mode === 'focus' ? t('pomodoro.focus') : mode === 'shortBreak' ? t('pomodoro.shortBreak') : t('pomodoro.longBreak')}
@@ -579,7 +200,7 @@ export default function PomodoroPage() {
             <div className="mt-4 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 text-xs text-slate-600">{preferences.soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}{t('pomodoro.sound')}</div>
               <button type="button" role="switch" aria-checked={preferences.soundEnabled} onClick={() => {
-                if (!preferences.soundEnabled) unlockCompletionAudio()
+                if (!preferences.soundEnabled) unlockAudio()
                 void updatePreference('soundEnabled', !preferences.soundEnabled)
               }} className={`relative h-6 w-11 rounded-full transition ${preferences.soundEnabled ? 'bg-[#557b68]' : 'bg-slate-300'}`}><span className={`absolute top-1 size-4 rounded-full bg-white shadow transition-all ${preferences.soundEnabled ? 'left-6' : 'left-1'}`} /></button>
             </div>
@@ -634,14 +255,7 @@ export default function PomodoroPage() {
               ))}
             </div>
             <div className="mt-6 flex items-center justify-between gap-3">
-              <button type="button" disabled={timer.isRunning} onClick={() => {
-                const reset = { ...DEFAULT_PREFERENCES }
-                setPreferences(reset)
-                preferencesRef.current = reset
-                void saveSetting(PREFERENCES_KEY, JSON.stringify(reset))
-                const current = timerRef.current
-                if (!current.isRunning) commitTimer({ ...current, remainingSeconds: durationForMode(current.mode, reset), completedInCycle: 0 })
-              }} className="text-xs font-semibold text-slate-500 hover:text-slate-800 disabled:cursor-not-allowed disabled:opacity-40">{t('pomodoro.restoreDefaults')}</button>
+              <button type="button" disabled={timer.isRunning} onClick={restoreDefaults} className="text-xs font-semibold text-slate-500 hover:text-slate-800 disabled:cursor-not-allowed disabled:opacity-40">{t('pomodoro.restoreDefaults')}</button>
               <button type="button" onClick={() => setShowSettings(false)} className="inline-flex items-center gap-2 rounded-xl bg-[#557b68] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#476957]"><Check size={15} />{t('pomodoro.done')}</button>
             </div>
           </section>

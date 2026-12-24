@@ -24,6 +24,9 @@ export interface StudyRecord {
   /** Legacy value retained when it existed in a pre-category record. */
   examType?: ExamType
   subjectId: string
+  /** Optional resource used for this study session (resource must be assigned
+   * to the record's subject when the UI offers it). */
+  resourceId?: string
   topic: string
   source?: string
   questionCount: number

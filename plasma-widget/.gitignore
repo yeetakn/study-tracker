@@ -1,0 +1,5 @@
+# Rust build output for the read-only helper.
+helper/target/
+
+# Packaged plasmoid archive produced by package.sh.
+*.plasmoid

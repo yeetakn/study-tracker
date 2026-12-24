@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   CalendarClock,
+  CalendarDays,
   Check,
+  ChevronDown,
   Clock3,
   Save,
   Image as ImageIcon,
+  ListChecks,
   Pencil,
   Plus,
   Printer,
@@ -15,28 +18,23 @@ import { getSettings, getSubjects, saveSetting } from '../db/database'
 import { useI18n } from '../localization/i18n'
 import type { Subject } from '../types/study'
 import type { ScheduleClass, ScheduleMeeting, WeeklySchedule } from '../types/schedule'
+import { createId } from '../utils/id'
 import {
-  exportSchedulePdf,
-  exportSchedulePng,
-  formatScheduleTime,
+  DEFAULT_SCHEDULE,
   SCHEDULE_PALETTE,
-  timeToMinutes,
+  SCHEDULE_SETTING_KEY,
   WEEKDAYS,
-} from '../services/scheduleExport'
+  createMeeting,
+  formatScheduleTime,
+  isTime,
+  parseSchedule,
+  serializeSchedule,
+  timeToMinutes,
+} from '../services/schedule'
 import './SchedulePage.css'
-
-const SCHEDULE_SETTING_KEY = 'schedule.weekly.v1'
-
-const DEFAULT_SCHEDULE: WeeklySchedule = {
-  studentName: '',
-  title: 'Haftalık Çalışma Programı',
-  term: '',
-  startTime: '06:00',
-  endTime: '22:00',
-  use12Hour: false,
-  showWeekends: true,
-  classes: [],
-}
+import { useConfirm } from '../components/ConfirmDialog'
+import DailyProgramPanel from '../components/DailyProgramPanel'
+import WeeklyProgramPanel from '../components/WeeklyProgramPanel'
 
 const inputClass =
   'mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-[#789f82] focus:ring-2 focus:ring-[#789f82]/15'
@@ -50,20 +48,6 @@ interface ClassDraft {
   meetings: ScheduleMeeting[]
 }
 
-function makeId(): string {
-  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(16).slice(2)}`
-}
-
-function createMeeting(
-  days: number[] = [0, 2, 4],
-  startTime = '09:00',
-  endTime = '10:00',
-): ScheduleMeeting {
-  return { id: makeId(), days, startTime, endTime }
-}
-
 function createEmptyDraft(): ClassDraft {
   return {
     name: '',
@@ -71,59 +55,6 @@ function createEmptyDraft(): ClassDraft {
     room: '',
     color: SCHEDULE_PALETTE[0].background,
     meetings: [createMeeting()],
-  }
-}
-
-function isTime(value: unknown): value is string {
-  return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
-}
-
-function parseSchedule(value: string): WeeklySchedule | null {
-  try {
-    const parsed: unknown = JSON.parse(value)
-    if (!parsed || typeof parsed !== 'object') return null
-    const candidate = parsed as Partial<WeeklySchedule>
-    if (
-      typeof candidate.title !== 'string' ||
-      typeof candidate.studentName !== 'string' ||
-      typeof candidate.term !== 'string' ||
-      !isTime(candidate.startTime) ||
-      !isTime(candidate.endTime) ||
-      typeof candidate.use12Hour !== 'boolean' ||
-      typeof candidate.showWeekends !== 'boolean' ||
-      !Array.isArray(candidate.classes)
-    ) {
-      return null
-    }
-
-    const classes: ScheduleClass[] = candidate.classes.flatMap((item) => {
-      if (!item || typeof item !== 'object') return []
-      const record = item as ScheduleClass
-      if (
-        typeof record.id !== 'string' ||
-        typeof record.name !== 'string' ||
-        typeof record.teacher !== 'string' ||
-        typeof record.room !== 'string' ||
-        typeof record.color !== 'string' ||
-        !Array.isArray(record.meetings)
-      ) return []
-
-      const meetings = record.meetings.filter((meeting) =>
-        Boolean(meeting) &&
-        typeof meeting.id === 'string' &&
-        Array.isArray(meeting.days) &&
-        meeting.days.every((day) => Number.isInteger(day) && day >= 0 && day <= 6) &&
-        isTime(meeting.startTime) &&
-        isTime(meeting.endTime) &&
-        timeToMinutes(meeting.endTime) > timeToMinutes(meeting.startTime),
-      )
-      if (meetings.length === 0) return []
-      return [{ ...record, meetings }]
-    })
-
-    return { ...DEFAULT_SCHEDULE, ...candidate, classes }
-  } catch {
-    return null
   }
 }
 
@@ -148,6 +79,7 @@ function getTimeRangeLabel(startTime: string, endTime: string, use12Hour: boolea
 
 export default function SchedulePage() {
   const { language, t } = useI18n()
+  const confirm = useConfirm()
   const [schedule, setSchedule] = useState<WeeklySchedule>(DEFAULT_SCHEDULE)
   const [loaded, setLoaded] = useState(false)
   const [hasScheduleData, setHasScheduleData] = useState(false)
@@ -156,6 +88,7 @@ export default function SchedulePage() {
   const [exporting, setExporting] = useState<'pdf' | 'png' | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [openPanels, setOpenPanels] = useState({ daily: false, weekly: false })
 
   const visibleDays = useMemo(
     () => schedule.showWeekends ? [0, 1, 2, 3, 4, 5, 6] : [0, 1, 2, 3, 4],
@@ -202,7 +135,7 @@ export default function SchedulePage() {
 
   useEffect(() => {
     if (!loaded || !hasScheduleData) return
-    void saveSetting(SCHEDULE_SETTING_KEY, JSON.stringify(schedule)).catch((caught: unknown) => {
+    void saveSetting(SCHEDULE_SETTING_KEY, serializeSchedule(schedule)).catch((caught: unknown) => {
       setError(caught instanceof Error ? caught.message : t('schedule.saveError'))
     })
   }, [loaded, hasScheduleData, schedule, t])
@@ -285,7 +218,7 @@ export default function SchedulePage() {
     }
 
     const saved: ScheduleClass = {
-      id: draft.id ?? makeId(),
+      id: draft.id ?? createId(),
       name,
       teacher: draft.teacher.trim(),
       room: draft.room.trim(),
@@ -307,10 +240,14 @@ export default function SchedulePage() {
     setHasScheduleData(true)
   }
 
-  function deleteClass(item: ScheduleClass) {
-    const confirmed = window.confirm(
-      `${t('schedule.deleteConfirmPrefix')}${item.name}${t('schedule.deleteConfirmSuffix')}`,
-    )
+  async function deleteClass(item: ScheduleClass) {
+    const confirmed = await confirm({
+      title: t('confirm.deleteTitle'),
+      description: `${t('schedule.deleteConfirmPrefix')}${item.name}${t('schedule.deleteConfirmSuffix')}`,
+      confirmLabel: t('confirm.delete'),
+      cancelLabel: t('confirm.cancel'),
+      danger: true,
+    })
     if (!confirmed) return
     setSchedule((current) => ({
       ...current,
@@ -330,6 +267,7 @@ export default function SchedulePage() {
     setError('')
     setNotice('')
     try {
+      const { exportSchedulePdf, exportSchedulePng } = await import('../services/scheduleExport')
       const savedPath = format === 'pdf'
         ? await exportSchedulePdf(schedule, language)
         : await exportSchedulePng(schedule, language)
@@ -344,6 +282,10 @@ export default function SchedulePage() {
 
   function handlePrint() {
     window.print()
+  }
+
+  function togglePanel(panel: 'daily' | 'weekly') {
+    setOpenPanels((current) => ({ ...current, [panel]: !current[panel] }))
   }
 
   const title = schedule.studentName.trim()
@@ -384,6 +326,64 @@ export default function SchedulePage() {
           {outOfRange && <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">{t('schedule.outOfRangeNotice')}</div>}
         </div>
       )}
+
+      <div className="space-y-3">
+        <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_12px_rgba(22,34,28,0.025)]">
+          <button
+            type="button"
+            onClick={() => togglePanel('daily')}
+            aria-expanded={openPanels.daily}
+            aria-controls="daily-program-panel"
+            title={openPanels.daily ? t('planner.collapse') : t('planner.expand')}
+            className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition hover:bg-slate-50"
+          >
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#edf4ee] text-[#426b52]">
+                <ListChecks size={18} />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold text-slate-900">{t('planner.dailyTitle')}</h3>
+                <p className="mt-0.5 text-[11px] text-slate-500">{t('planner.dailyDescription')}</p>
+              </div>
+            </div>
+            <ChevronDown
+              size={18}
+              className={`shrink-0 text-slate-400 transition-transform ${openPanels.daily ? 'rotate-180' : ''}`}
+            />
+          </button>
+          <div id="daily-program-panel" hidden={!openPanels.daily} className="border-t border-slate-100">
+            <DailyProgramPanel />
+          </div>
+        </section>
+
+        <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_12px_rgba(22,34,28,0.025)]">
+          <button
+            type="button"
+            onClick={() => togglePanel('weekly')}
+            aria-expanded={openPanels.weekly}
+            aria-controls="weekly-program-panel"
+            title={openPanels.weekly ? t('planner.collapse') : t('planner.expand')}
+            className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition hover:bg-slate-50"
+          >
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#edf4ee] text-[#426b52]">
+                <CalendarDays size={18} />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold text-slate-900">{t('planner.weeklyTitle')}</h3>
+                <p className="mt-0.5 text-[11px] text-slate-500">{t('planner.weeklyDescription')}</p>
+              </div>
+            </div>
+            <ChevronDown
+              size={18}
+              className={`shrink-0 text-slate-400 transition-transform ${openPanels.weekly ? 'rotate-180' : ''}`}
+            />
+          </button>
+          <div id="weekly-program-panel" hidden={!openPanels.weekly} className="border-t border-slate-100">
+            <WeeklyProgramPanel />
+          </div>
+        </section>
+      </div>
 
       <div className="grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-[350px_minmax(0,1fr)]">
         <aside className="schedule-editor space-y-4">
@@ -431,9 +431,7 @@ export default function SchedulePage() {
                 <button type="button" onClick={() => updateSchedule('showWeekends', !schedule.showWeekends)} aria-pressed={schedule.showWeekends} className={`rounded-full border px-3 py-2 text-[11px] font-semibold transition ${schedule.showWeekends ? 'border-[#b8cbbd] bg-[#edf4ee] text-[#315b3d]' : 'border-slate-200 bg-white text-slate-500'}`}>
                   {schedule.showWeekends ? <Check className="mr-1 inline" size={12} /> : null}{t('schedule.showWeekends')}
                 </button>
-                <button type="button" onClick={() => updateSchedule('use12Hour', !schedule.use12Hour)} aria-pressed={schedule.use12Hour} className={`rounded-full border px-3 py-2 text-[11px] font-semibold transition ${schedule.use12Hour ? 'border-[#b8cbbd] bg-[#edf4ee] text-[#315b3d]' : 'border-slate-200 bg-white text-slate-500'}`}>
-                  {schedule.use12Hour ? '12h' : '24h'}
-                </button>
+                <span className="rounded-full border border-[#b8cbbd] bg-[#edf4ee] px-3 py-2 text-[11px] font-semibold text-[#315b3d]">24h</span>
               </div>
             </div>
           </section>
@@ -468,13 +466,13 @@ export default function SchedulePage() {
                       {item.teacher && <p className="mt-0.5 truncate text-[10px] text-slate-500">{item.teacher}{item.room ? ` · ${item.room}` : ''}</p>}
                       {item.meetings.map((meeting) => (
                         <p key={meeting.id} className="mt-1 text-[10px] leading-4 text-slate-500">
-                          {meeting.days.length ? meeting.days.map((day) => shortDayLabel(day, language)).join(' / ') : '—'} · {getTimeRangeLabel(meeting.startTime, meeting.endTime, schedule.use12Hour, language)}
+                          {meeting.days.length ? meeting.days.map((day) => shortDayLabel(day, language)).join(' / ') : '—'} · {getTimeRangeLabel(meeting.startTime, meeting.endTime, false, language)}
                         </p>
                       ))}
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
                       <button type="button" onClick={() => beginEditClass(item)} aria-label={`${t('schedule.edit')} ${item.name}`} className="rounded-lg border border-slate-200 p-2 text-slate-500 transition hover:bg-slate-50 hover:text-slate-800"><Pencil size={13} /></button>
-                      <button type="button" onClick={() => deleteClass(item)} aria-label={`${t('schedule.delete')} ${item.name}`} className="rounded-lg border border-slate-200 p-2 text-slate-500 transition hover:bg-red-50 hover:text-red-600"><Trash2 size={13} /></button>
+                      <button type="button" onClick={() => void deleteClass(item)} aria-label={`${t('schedule.delete')} ${item.name}`} className="rounded-lg border border-slate-200 p-2 text-slate-500 transition hover:bg-red-50 hover:text-red-600"><Trash2 size={13} /></button>
                     </div>
                   </div>
                 ))}
@@ -610,7 +608,7 @@ export default function SchedulePage() {
                   {timeTicks.map((minute) => {
                     const position = ((minute - startMinutes) / totalMinutes) * gridHeight
                     const time = `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`
-                    return <span key={minute} className="schedule-time-label" style={{ top: `${position}px` }}>{formatScheduleTime(time, schedule.use12Hour, language)}</span>
+                    return <span key={minute} className="schedule-time-label" style={{ top: `${position}px` }}>{formatScheduleTime(time, false, language)}</span>
                   })}
                 </div>
 
@@ -642,11 +640,11 @@ export default function SchedulePage() {
                         const top = ((eventStart - startMinutes) / totalMinutes) * gridHeight
                         const height = ((eventEnd - eventStart) / totalMinutes) * gridHeight
                         const palette = SCHEDULE_PALETTE.find((color) => color.background === classItem.color) ?? SCHEDULE_PALETTE[0]
-                        const tooltip = [classItem.name, classItem.teacher, classItem.room, getTimeRangeLabel(meeting.startTime, meeting.endTime, schedule.use12Hour, language)].filter(Boolean).join(' · ')
+                        const tooltip = [classItem.name, classItem.teacher, classItem.room, getTimeRangeLabel(meeting.startTime, meeting.endTime, false, language)].filter(Boolean).join(' · ')
                         return (
                           <div key={`${classItem.id}-${meeting.id}-${day}`} title={tooltip} className="schedule-event" style={{ top: `${top + 2}px`, height: `${Math.max(15, height - 4)}px`, left: `calc(${(lane / laneCount) * 100}% + 3px)`, width: `calc(${100 / laneCount}% - 6px)`, backgroundColor: palette.background, borderLeftColor: 'var(--accent-color)' }}>
                             <span className="schedule-event-name">{classItem.name}</span>
-                            <span className="schedule-event-time">{formatScheduleTime(meeting.startTime, schedule.use12Hour, language)}–{formatScheduleTime(meeting.endTime, schedule.use12Hour, language)}</span>
+                            <span className="schedule-event-time">{formatScheduleTime(meeting.startTime, false, language)}–{formatScheduleTime(meeting.endTime, false, language)}</span>
                             {classItem.room && <span className="schedule-event-room">{classItem.room}</span>}
                           </div>
                         )

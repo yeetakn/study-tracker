@@ -6,7 +6,10 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  // `plasma-widget` is a separate KDE Plasma package: its QML/JS files use the
+  // `.pragma library` directive and QML globals, which the app's ESLint setup
+  // cannot parse. It is not part of the TypeScript application.
+  globalIgnores(['dist', 'src-tauri/target', 'src-tauri/gen', 'plasma-widget']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [
@@ -17,6 +20,14 @@ export default defineConfig([
     ],
     languageOptions: {
       globals: globals.browser,
+    },
+    rules: {
+      // Underscore-prefixed parameters are intentionally unused (e.g. adapter
+      // façades that must keep an IndexedDB-compatible signature).
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { argsIgnorePattern: '^_' },
+      ],
     },
   },
 ])

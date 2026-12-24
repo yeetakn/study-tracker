@@ -1,4 +1,5 @@
-import { useI18n, type Language } from '../localization/i18n'
+import { useI18n } from '../localization/i18n'
+import { formatDateTimeDisplay } from '../utils/datetime'
 import { useEffect, useRef, useState } from 'react'
 import type { SubmitEvent } from 'react'
 import {
@@ -20,6 +21,7 @@ import {
   addCategory,
   addSubject,
   deleteCategory,
+  deduplicateCourseData,
   deleteSubject,
   getCategories,
   getSubjects,
@@ -30,12 +32,14 @@ import {
   updateSubjectCategory,
 } from '../db/database'
 import type { Category, Subject } from '../types/study'
-import { downloadBackup, readBackupFile } from '../services/backup'
 import type { BackupImportResult } from '../types/backup'
 import { ACCENT_PALETTE, useAppearance } from '../appearance/AppearanceContext'
 import { isSqliteRuntime } from '../db/sqliteAdapter'
 import type { AccentName, ThemeMode } from '../appearance/AppearanceContext'
 import { DEFAULT_YKS_COURSES, seedDefaultYksCurriculum } from '../services/yksCurriculum'
+import { errorMessage } from '../utils/errors'
+import { useConfirm } from '../components/ConfirmDialog'
+import GoogleSyncSection from '../components/GoogleSyncSection'
 
 const inputClass =
   'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-[#789f82] focus:ring-2 focus:ring-[#789f82]/15'
@@ -43,14 +47,18 @@ const buttonClass =
   'inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50'
 
 function getErrorMessage(error: unknown) {
-  return error instanceof Error
-    ? error.message
-    : (document.documentElement.lang === 'tr' ? 'İşlem tamamlanamadı. Lütfen tekrar dene.' : 'The operation could not be completed. Please try again.')
+  return errorMessage(
+    error,
+    document.documentElement.lang === 'tr'
+      ? 'İşlem tamamlanamadı. Lütfen tekrar dene.'
+      : 'The operation could not be completed. Please try again.',
+  )
 }
 
 export default function SettingsPage() {
-  const { language, isLanguageLoaded, setLanguage, t } = useI18n()
+  const { language, t } = useI18n()
   const { theme, accent, setTheme, setAccent } = useAppearance()
+  const confirm = useConfirm()
   const tr = language === 'tr'
   const copy = {
     appearance: tr ? 'Görünüm' : 'Appearance',
@@ -69,8 +77,6 @@ export default function SettingsPage() {
     newCategoryLabel: tr ? 'Yeni kategori adı' : 'New category name',
     save: tr ? 'Kaydet' : 'Save', cancel: tr ? 'İptal' : 'Cancel',
     rename: tr ? 'Adını değiştir' : 'Rename', delete: tr ? 'Sil' : 'Delete',
-    languageTitle: tr ? 'Dil tercihi' : 'Language preference',
-    languageDescription: tr ? 'Uygulamanın arayüz dilini seç. Tercihin kaydedilir.' : 'Choose the interface language. Your preference is saved.',
     subjects: tr ? 'Dersler' : 'Subjects',
     subjectsDescription: tr ? 'Bir ders bir kategoriye bağlı olabilir veya kategorisiz kalabilir. Aynı kategori içinde yinelenen ders adlarına izin verilmez.' : 'A subject can belong to a category or remain uncategorized. Duplicate subject names within the same category are not allowed.',
     subjectName: tr ? 'Ders adı' : 'Subject name',
@@ -186,12 +192,17 @@ export default function SettingsPage() {
 
   async function handleDeleteCategory(category: Category) {
     const attachedCount = subjects.filter((subject) => subject.categoryId === category.id).length
-    const confirmed = window.confirm(
-      (tr ? `"${category.name}" kategorisi silinsin mi?\n\n` : `Delete category "${category.name}"?\n\n`) +
-      (attachedCount > 0
-        ? (tr ? `${attachedCount} ders silinmeyecek; kategori olmadan bırakılacak. Çalışma geçmişi korunacak.` : `${attachedCount} subject(s) will remain and become uncategorized. Study history will be preserved.`)
-        : (tr ? 'Bu kategoride ders yok.' : 'This category has no subjects.')),
-    )
+    const confirmed = await confirm({
+      title: t('confirm.deleteTitle'),
+      description:
+        (tr ? `"${category.name}" kategorisi silinsin mi?\n\n` : `Delete category "${category.name}"?\n\n`) +
+        (attachedCount > 0
+          ? (tr ? `${attachedCount} ders silinmeyecek; kategori olmadan bırakılacak. Çalışma geçmişi korunacak.` : `${attachedCount} subject(s) will remain and become uncategorized. Study history will be preserved.`)
+          : (tr ? 'Bu kategoride ders yok.' : 'This category has no subjects.')),
+      confirmLabel: t('confirm.delete'),
+      cancelLabel: t('confirm.cancel'),
+      danger: true,
+    })
     if (!confirmed) return
 
     setSaving(true)
@@ -258,10 +269,15 @@ export default function SettingsPage() {
   }
 
   async function handleDeleteSubject(subject: Subject) {
-    const confirmed = window.confirm(
-      (tr ? `"${subject.name}" dersi silinsin mi?\n\n` : `Delete subject "${subject.name}"?\n\n`) +
-      (tr ? 'Derse bağlı çalışma kayıtları varsa silme engellenir; geçmiş kayıtlar otomatik silinmez.' : 'Deletion is blocked if study records are linked to this subject; history is not automatically deleted.'),
-    )
+    const confirmed = await confirm({
+      title: t('confirm.deleteTitle'),
+      description:
+        (tr ? `"${subject.name}" dersi silinsin mi?\n\n` : `Delete subject "${subject.name}"?\n\n`) +
+        (tr ? 'Derse bağlı çalışma kayıtları varsa silme engellenir; geçmiş kayıtlar otomatik silinmez.' : 'Deletion is blocked if study records are linked to this subject; history is not automatically deleted.'),
+      confirmLabel: t('confirm.delete'),
+      cancelLabel: t('confirm.cancel'),
+      danger: true,
+    })
     if (!confirmed) return
     setSaving(true)
     setError('')
@@ -282,6 +298,7 @@ export default function SettingsPage() {
     setError('')
     setMessage('')
     try {
+      const { downloadBackup } = await import('../services/backup')
       const savedPath = await downloadBackup()
       setMessage(savedPath
         ? (tr ? `JSON yedeği kaydedildi: ${savedPath}` : `JSON backup saved: ${savedPath}`)
@@ -299,24 +316,28 @@ export default function SettingsPage() {
     setError('')
     setMessage('')
     try {
+      const { readBackupFile } = await import('../services/backup')
       const backup = await readBackupFile(file)
-      const confirmed = window.confirm(
-        `Yedek dosyası doğrulandı.\n\n` +
-        `${tr ? 'Yedek tarihi' : 'Backup date'}: ${new Date(backup.createdAt).toLocaleString(language === 'tr' ? 'tr-TR' : 'en-US')}\n` +
-        `${tr ? 'Kategori' : 'Categories'}: ${backup.data.categories.length}\n` +
-        `${tr ? 'Ders' : 'Subjects'}: ${backup.data.subjects.length}\n` +
-        `${tr ? 'Çalışma kaydı' : 'Study records'}: ${backup.data.records.length}\n` +
-        `${tr ? 'Ayar' : 'Settings'}: ${backup.data.settings.length}\n\n` +
-        (tr ? 'Mevcut verilerin silinmeyecek. Yeni veriler eklenecek; aynı kimlikli kayıtlar tekrar eklenmeyecek. Konu ilerlemeleri birleştirilecek; yedekteki dil, tema ve aksan rengi de geri yüklenecek. Devam edilsin mi?' : 'Existing data will not be deleted. New data will be added; records with duplicate IDs will be skipped. Topic progress will be merged, and the backup language, theme, and accent will be restored. Continue?'),
-      )
+      const confirmed = await confirm({
+        title: t('confirm.restoreTitle'),
+        description:
+          `Yedek dosyası doğrulandı.\n\n` +
+          `${tr ? 'Yedek tarihi' : 'Backup date'}: ${formatDateTimeDisplay(backup.createdAt, language === 'tr' ? 'tr' : 'en')}\n` +
+          `${tr ? 'Kategori' : 'Categories'}: ${backup.data.categories.length}\n` +
+          `${tr ? 'Ders' : 'Subjects'}: ${backup.data.subjects.length}\n` +
+          `${tr ? 'Çalışma kaydı' : 'Study records'}: ${backup.data.records.length}\n` +
+          `${tr ? 'Ayar' : 'Settings'}: ${backup.data.settings.length}\n\n` +
+          (tr ? 'Mevcut verilerin silinmeyecek. Yeni veriler eklenecek; aynı kimlikli kayıtlar tekrar eklenmeyecek. Konu ilerlemeleri birleştirilecek; yedekteki dil, tema ve aksan rengi de geri yüklenecek. Devam edilsin mi?' : 'Existing data will not be deleted. New data will be added; records with duplicate IDs will be skipped. Topic progress will be merged, and the backup language, theme, and accent will be restored. Continue?'),
+        confirmLabel: t('confirm.restore'),
+        cancelLabel: t('confirm.cancel'),
+      })
       if (!confirmed) return
       const result: BackupImportResult = await mergeBackupData(backup.data)
+      await deduplicateCourseData()
       const restoredTheme = backup.data.settings.find((setting) => setting.key === 'ui.theme')?.value
       const restoredAccent = backup.data.settings.find((setting) => setting.key === 'ui.accent')?.value
-      const restoredLanguage = backup.data.settings.find((setting) => setting.key === 'ui.language')?.value
       if (restoredTheme === 'light' || restoredTheme === 'dark') await setTheme(restoredTheme)
       if (ACCENT_PALETTE.some((item) => item.id === restoredAccent)) await setAccent(restoredAccent as AccentName)
-      if (restoredLanguage === 'tr' || restoredLanguage === 'en') await setLanguage(restoredLanguage)
       await refreshData()
       setMessage(
         tr ? `Yedek içe aktarıldı. ${result.categoriesAdded} kategori, ${result.subjectsAdded} ders ve ${result.recordsAdded} çalışma kaydı eklendi; ${result.recordsSkipped} yinelenen kayıt atlandı.` : `Backup imported. Added ${result.categoriesAdded} categories, ${result.subjectsAdded} subjects, and ${result.recordsAdded} study records; skipped ${result.recordsSkipped} duplicates.`,
@@ -329,15 +350,15 @@ export default function SettingsPage() {
   }
 
   async function handleResetAllData() {
-    const confirmed = window.confirm(
-      (tr ? 'DİKKAT: Çalışma kayıtların, deneme sonuçların, aylık notların ve kişisel ayarların silinecek. Varsayılan TYT, AYT ve YDT dersleri ile konu listeleri yeniden oluşturulacak.\n\nİşlem geri alınamaz. Önce JSON yedeği aldığından emin ol. Devam etmek istiyor musun?' : 'WARNING: Your study records, mock exam results, monthly notes, and personal settings will be deleted. Default TYT, AYT, and YDT subjects and topic lists will be recreated.\n\nThis cannot be undone. Make sure you have a JSON backup first. Continue?'),
-    )
+    const confirmed = await confirm({
+      title: t('confirm.resetTitle'),
+      description: (tr ? 'DİKKAT: Çalışma kayıtların, deneme sonuçların, aylık notların ve kişisel ayarların silinecek. Varsayılan TYT, AYT ve YDT dersleri ile konu listeleri yeniden oluşturulacak.\n\nİşlem geri alınamaz. Önce JSON yedeği aldığından emin ol. Devam etmek istiyor musun?' : 'WARNING: Your study records, mock exam results, monthly notes, and personal settings will be deleted. Default TYT, AYT, and YDT subjects and topic lists will be recreated.\n\nThis cannot be undone. Make sure you have a JSON backup first. Continue?'),
+      confirmLabel: t('confirm.reset'),
+      cancelLabel: t('confirm.cancel'),
+      danger: true,
+      verifyText: tr ? 'SIFIRLA' : 'RESET',
+    })
     if (!confirmed) return
-    const confirmationText = window.prompt(tr ? 'Son onay için aşağıya tam olarak SIFIRLA yaz.' : 'For final confirmation, type RESET exactly below.')
-    if (confirmationText !== (tr ? 'SIFIRLA' : 'RESET')) {
-      if (confirmationText !== null) setMessage(tr ? 'Sıfırlama iptal edildi. Verilerin değiştirilmedi.' : 'Reset cancelled. Your data was not changed.')
-      return
-    }
 
     setBackupBusy(true)
     setError('')
@@ -350,8 +371,6 @@ export default function SettingsPage() {
       await seedDefaultYksCurriculum({ force: true })
       await setTheme('light')
       await setAccent('green')
-      // Keep the currently selected interface language as the reset default.
-      await setLanguage(language)
       await refreshData()
       setNewCategoryName('')
       setNewSubjectName('')
@@ -441,40 +460,6 @@ export default function SettingsPage() {
 
 
       <section className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6">
-        <div className="mb-4">
-          <h3 className="text-sm font-semibold text-slate-900">
-            {t('settings.languageTitle')}
-          </h3>
-          <p className="mt-1 text-xs leading-5 text-slate-500">
-            {t('settings.languageDescription')}
-          </p>
-        </div>
-
-        <div className="max-w-sm">
-          <label
-            htmlFor="interface-language"
-            className="text-xs font-medium text-slate-700"
-          >
-            {t('settings.languageLabel')}
-          </label>
-
-          <select
-            id="interface-language"
-            value={language}
-            disabled={!isLanguageLoaded}
-            onChange={(event) =>
-              void setLanguage(event.target.value as Language)
-            }
-            className={`${inputClass} mt-1.5`}
-          >
-            <option value="tr">{t('settings.languageTurkish')}</option>
-            <option value="en">{t('settings.languageEnglish')}</option>
-          </select>
-        </div>
-      </section>
-
-
-      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6">
         <div className="flex items-start gap-3">
           <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#edf4ee] text-[#426b52]"><BookOpen size={19} /></div>
           <div><h3 className="text-sm font-semibold text-slate-900">{copy.subjects}</h3><p className="mt-1 text-xs leading-5 text-slate-500">{copy.subjectsDescription}</p></div>
@@ -510,6 +495,8 @@ export default function SettingsPage() {
           </div>
         )}
       </section>
+
+      <GoogleSyncSection />
 
       <section className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6">
         <div className="flex items-start gap-3"><div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#edf4ee] text-[#426b52]"><Settings size={19} /></div><div><h3 className="text-sm font-semibold text-slate-900">{copy.backup}</h3><p className="mt-1 text-xs leading-5 text-slate-500">{copy.backupDescription}</p></div></div>

@@ -1,6 +1,6 @@
-# Çalışma Defteri 1.1 — Masaüstü (Tauri + Rust + SQLite)
+# Çalışma Defteri 1.0.0 — Masaüstü (Tauri + Rust + SQLite)
 
-Bu belge, Çalışma Defteri 1.1 masaüstü hedefini açıklar. Masaüstü sürümü mevcut React + TypeScript arayüzünü Tauri 2 içinde çalıştırır. Yerel masaüstü veritabanı Rust tarafında açılan SQLite veritabanıdır. Web sürümü IndexedDB kullanmaya devam eder.
+Bu belge, Çalışma Defteri 1.0.0 masaüstü hedefini açıklar. Masaüstü sürümü mevcut React + TypeScript arayüzünü Tauri 2 içinde çalıştırır. Yerel masaüstü veritabanı Rust tarafında açılan SQLite veritabanıdır. Web sürümü IndexedDB kullanmaya devam eder.
 
 ## Arch Linux gereksinimleri
 
@@ -59,7 +59,7 @@ Tarayıcı depolaması ve Tauri WebView depolaması birbirinden ayrıdır. Bu ne
 2. **Ayarlar → JSON yedeğini kaydet** seçeneğiyle tam yedek al.
 3. Masaüstü uygulamasını aç.
 4. **Ayarlar → Yedekten geri yükle** ile JSON dosyasını seç.
-5. İçe aktarma mevcut masaüstü verilerini silmez. Kategoriler ve dersler eşleştirilir, çalışma kayıtları aynı kimlikle yinelenmeden aktarılır; konu listeleri ve tamamlanma durumları birleştirilir. Haftalık program, Pomodoro ayarları, YKS denemeleri, aylık rapor notları, dil, tema ve aksan tercihleri de yedekteki ayarlardan taşınır.
+5. İçe aktarma mevcut masaüstü verilerini silmez. Kategoriler ve dersler eşleştirilir, çalışma kayıtları aynı kimlikle yinelenmeden aktarılır; konu listeleri ve tamamlanma durumları birleştirilir. Haftalık program, Pomodoro ayarları, YKS denemeleri, aylık rapor notları, tema ve aksan tercihleri de yedekteki ayarlardan taşınır.
 
 İçe aktarma tamamlanıp masaüstü verilerini kontrol edene kadar web sürümünü ve JSON yedeğini silme.
 
@@ -82,3 +82,21 @@ JSON yedekleri ilk klasöre; rapor PDF'leri ve haftalık program PDF/PNG çıkt�
 ## Masaüstü bildirimleri
 
 Pomodoro ayarlarından masaüstü bildirimlerini etkinleştirebilirsin. Linux masaüstü ortamı bildirimi kendi bildirim servisi üzerinden gösterir. Uygulama 20 saniyelik görünürlük süresi ister; KDE veya diğer bildirim sunucuları bu süreyi kendi ayarlarıyla değiştirebilir.
+
+## KDE Plasma masaüstü widget'ı
+
+Uygulama, YKS geri sayımını KDE Plasma masaüstüne taşıyan yerel widget'ı
+(plasmoid) kendi paketinden kurabilir. YKS sayfasındaki **Widget Ekle**
+düğmesi:
+
+1. Oturumun KDE Plasma olup olmadığını denetler.
+2. Widget'ın sistemde kurulu olup olmadığını `kpackagetool6` ile denetler.
+3. Kurulu değilse, paketle birlikte gelen kurulum betiğini çalıştırır.
+4. Widget'ı Plasma'nın kendi betik API'siyle masaüstüne ekler.
+
+**Widget Ayarları** bağlantısı, yerleştirilmiş widget'ın KDE yapılandırma
+penceresini açar (uygulama içi bir ayar sayfası değil). Bu bölüm yalnızca KDE
+Plasma oturumunda görünür; diğer masaüstü ortamlarında ve web sürümünde
+tamamen gizlenir. Ayrıntılar için `docs/ARCHITECTURE.md` → "In-app install &
+placement" ve `plasma-widget/README.md`.
+

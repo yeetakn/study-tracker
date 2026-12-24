@@ -1,6 +1,8 @@
 import { addCategory, addSubject, deduplicateCourseData, getCategories, getSettings, getSubjects, saveSetting } from '../db/database'
 import { getStudyTopics, saveStudyTopics } from './topics'
 import type { StudyTopic } from '../types/study'
+import { createId } from '../utils/id'
+import { normalizeText } from '../utils/normalize'
 
 type SeedTopic = { name: string; priority?: 'high' | 'normal' }
 type SeedCourse = { exam: 'TYT' | 'AYT' | 'YDT'; subject: string; topics: SeedTopic[] }
@@ -200,68 +202,78 @@ export const DEFAULT_YKS_COURSES: SeedCourse[] = [
   })),
 ]
 
-function normalize(value: string): string {
-  return value.normalize('NFKC').trim().toLocaleLowerCase('tr-TR')
+function matchesSubjectName(existingName: string, targetName: string, exam: string): boolean {
+  const existing = normalizeText(existingName)
+  const target = normalizeText(targetName)
+  return existing === target || existing === normalizeText(`${exam} ${targetName}`)
 }
 
-function matchesSubjectName(existingName: string, targetName: string, exam: string): boolean {
-  const existing = normalize(existingName)
-  const target = normalize(targetName)
-  return existing === target || existing === normalize(`${exam} ${targetName}`)
-}
+const COURSE_DEDUP_SEED_KEY = 'yks.courseDedup.v1'
 
 let seedPromise: Promise<void> | undefined
 
 async function performCurriculumSeed(force = false): Promise<void> {
-  // Repair repeated course rows from legacy/imported data even when curriculum
-  // defaults were seeded in an earlier app version.
-  await deduplicateCourseData()
   const settings = await getSettings()
-  if (!force && settings.some((setting) => setting.key === CURRICULUM_SEED_KEY && setting.value === 'done')) return
+  const seedDone = settings.some((setting) => setting.key === CURRICULUM_SEED_KEY && setting.value === 'done')
+  const dedupDone = settings.some((setting) => setting.key === COURSE_DEDUP_SEED_KEY && setting.value === 'done')
 
-  let categories = await getCategories()
+  if (!force && seedDone) {
+    if (!dedupDone) {
+      // One-time repair for repeated course rows from legacy/imported data.
+      await deduplicateCourseData()
+      await saveSetting(COURSE_DEDUP_SEED_KEY, 'done')
+    }
+    return
+  }
+
+  await deduplicateCourseData()
+  await saveSetting(COURSE_DEDUP_SEED_KEY, 'done')
+
+  const categories = await getCategories()
   for (const exam of ['TYT', 'AYT', 'YDT'] as const) {
-    if (!categories.some((category) => normalize(category.name) === normalize(exam))) {
-      await addCategory(exam)
-      categories = await getCategories()
+    if (!categories.some((category) => normalizeText(category.name) === normalizeText(exam))) {
+      categories.push(await addCategory(exam))
     }
   }
 
-  let subjects = await getSubjects()
+  const subjects = await getSubjects()
   const subjectIdByCourse = new Map<string, string>()
   for (const course of DEFAULT_YKS_COURSES) {
-    const category = categories.find((item) => normalize(item.name) === normalize(course.exam))
+    const category = categories.find((item) => normalizeText(item.name) === normalizeText(course.exam))
     if (!category) continue
     let subject = subjects.find((item) => item.categoryId === category.id && matchesSubjectName(item.name, course.subject, course.exam))
     if (!subject) {
       subject = await addSubject(course.subject, category.id)
-      subjects = await getSubjects()
+      subjects.push(subject)
     }
-    subjectIdByCourse.set(`${course.exam}:${normalize(course.subject)}`, subject.id)
+    subjectIdByCourse.set(`${course.exam}:${normalizeText(course.subject)}`, subject.id)
   }
 
   const existingTopics = await getStudyTopics()
   const nextTopics: StudyTopic[] = [...existingTopics]
-  const topicKeys = new Set(existingTopics.map((topic) => `${topic.subjectId}:${normalize(topic.name)}`))
+  const topicIndexByKey = new Map<string, number>()
+  existingTopics.forEach((topic, index) => {
+    const key = `${topic.subjectId}:${normalizeText(topic.name)}`
+    if (!topicIndexByKey.has(key)) topicIndexByKey.set(key, index)
+  })
   const now = new Date().toISOString()
 
   for (const course of DEFAULT_YKS_COURSES) {
-    const subjectId = subjectIdByCourse.get(`${course.exam}:${normalize(course.subject)}`)
+    const subjectId = subjectIdByCourse.get(`${course.exam}:${normalizeText(course.subject)}`)
     if (!subjectId) continue
     for (const seedTopic of course.topics) {
-      const key = `${subjectId}:${normalize(seedTopic.name)}`
-      const existing = nextTopics.find((topic) => `${topic.subjectId}:${normalize(topic.name)}` === key)
-      if (existing) {
+      const key = `${subjectId}:${normalizeText(seedTopic.name)}`
+      const existingIndex = topicIndexByKey.get(key)
+      if (existingIndex !== undefined) {
+        const existing = nextTopics[existingIndex]
         if (seedTopic.priority === 'high' && existing.priority !== 'high') {
-          const index = nextTopics.findIndex((topic) => topic.id === existing.id)
-          nextTopics[index] = { ...existing, priority: 'high', updatedAt: now }
+          nextTopics[existingIndex] = { ...existing, priority: 'high', updatedAt: now }
         }
         continue
       }
-      if (topicKeys.has(key)) continue
-      topicKeys.add(key)
+      topicIndexByKey.set(key, nextTopics.length)
       nextTopics.push({
-        id: typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+        id: createId(),
         subjectId,
         name: seedTopic.name,
         completed: false,

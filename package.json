@@ -2,29 +2,33 @@
   "name": "study-tracker",
   "private": true,
   "version": "1.0.0",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
+    "test": "vitest run",
     "preview": "vite preview",
+    "build:helper": "node plasma-widget/build.mjs",
     "tauri": "tauri",
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build"
   },
   "dependencies": {
+    "@tauri-apps/api": "^2.0.0",
     "date-fns": "^4.4.0",
     "idb": "^8.0.4",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
     "lucide-react": "^1.58.0",
     "react": "^19.2.8",
-    "react-dom": "^19.2.8",
-    "@tauri-apps/api": "^2.0.0"
+    "react-dom": "^19.2.8"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4.3.5",
+    "@tauri-apps/cli": "^2.0.0",
     "@types/node": "^24.19.4",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
@@ -37,6 +41,6 @@
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.74.0",
     "vite": "^8.4.0",
-    "@tauri-apps/cli": "^2.0.0"
+    "vitest": "^5.1.2"
   }
 }

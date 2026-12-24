@@ -12,14 +12,11 @@ import { getCategories, getSubjects } from '../db/database'
 import { getStudyTopics, saveStudyTopics } from '../services/topics'
 import { useI18n } from '../localization/i18n'
 import type { Category, StudyTopic, Subject } from '../types/study'
+import { createId } from '../utils/id'
+import { normalizeText } from '../utils/normalize'
+import ResourcePanel from '../components/ResourcePanel'
+import { useConfirm } from '../components/ConfirmDialog'
 import './TopicsPage.css'
-
-function createId(): string {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
-    return crypto.randomUUID()
-  }
-  return `${Date.now()}-${Math.random().toString(16).slice(2)}`
-}
 
 function progressFor(topics: StudyTopic[]) {
   const completed = topics.filter((topic) => topic.completed).length
@@ -33,6 +30,7 @@ function progressFor(topics: StudyTopic[]) {
 
 export default function TopicsPage() {
   const { t } = useI18n()
+  const confirm = useConfirm()
   const [subjects, setSubjects] = useState<Subject[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [topics, setTopics] = useState<StudyTopic[]>([])
@@ -44,6 +42,7 @@ export default function TopicsPage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [activeTab, setActiveTab] = useState<'topics' | 'resources'>('topics')
 
   useEffect(() => {
     let cancelled = false
@@ -77,7 +76,7 @@ export default function TopicsPage() {
 
   const visibleSubjects = useMemo(() => {
     const categoryNameById = new Map(categories.map((category) => [category.id, category.name.trim().toLocaleUpperCase('tr-TR')]))
-    const normalized = (value: string) => value.normalize('NFKC').trim().toLocaleLowerCase('tr-TR')
+    const normalized = normalizeText
     const numeric = new Set(['matematik', 'geometri', 'fizik', 'kimya', 'biyoloji'])
     const equalWeight = new Set(['matematik', 'geometri', 'türk dili ve edebiyatı', 'tarih-1', 'coğrafya-1'])
     const verbal = new Set(['türk dili ve edebiyatı', 'tarih-1', 'coğrafya-1', 'tarih-2', 'coğrafya-2', 'felsefe grubu', 'din kültürü / ilave felsefe'])
@@ -99,10 +98,31 @@ export default function TopicsPage() {
     () => topics.filter((topic) => topic.subjectId === selectedSubjectId),
     [topics, selectedSubjectId],
   )
-  const overall = progressFor(topics)
+  const overall = useMemo(() => progressFor(topics), [topics])
+  const selectedProgress = useMemo(() => progressFor(selectedTopics), [selectedTopics])
+  const progressBySubject = useMemo(() => {
+    const counts = new Map<string, { completed: number; total: number }>()
+    for (const topic of topics) {
+      const entry = counts.get(topic.subjectId) ?? { completed: 0, total: 0 }
+      entry.total += 1
+      if (topic.completed) entry.completed += 1
+      counts.set(topic.subjectId, entry)
+    }
+    const result = new Map<string, ReturnType<typeof progressFor>>()
+    for (const [subjectId, entry] of counts) {
+      result.set(subjectId, {
+        completed: entry.completed,
+        total: entry.total,
+        percent: entry.total === 0 ? 0 : Math.round((entry.completed / entry.total) * 100),
+      })
+    }
+    return result
+  }, [topics])
 
   useEffect(() => {
     if (visibleSubjects.some((subject) => subject.id === selectedSubjectId)) return
+    // Keep the selected subject valid when the visible set changes (branch filter).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSelectedSubjectId(visibleSubjects[0]?.id ?? '')
   }, [visibleSubjects, selectedSubjectId])
 
@@ -112,14 +132,14 @@ export default function TopicsPage() {
     return () => window.clearTimeout(timeout)
   }, [animatedTopicId])
 
-  const sortedTopics = [...selectedTopics].sort((a, b) => {
+  const sortedTopics = useMemo(() => [...selectedTopics].sort((a, b) => {
     if ((a.priority === 'high') !== (b.priority === 'high')) return a.priority === 'high' ? -1 : 1
     if (a.completed !== b.completed) return Number(a.completed) - Number(b.completed)
     return a.createdAt.localeCompare(b.createdAt)
-  })
+  }), [selectedTopics])
 
   function subjectProgress(subjectId: string) {
-    return progressFor(topics.filter((topic) => topic.subjectId === subjectId))
+    return progressBySubject.get(subjectId) ?? { completed: 0, total: 0, percent: 0 }
   }
 
   function categoryName(subject: Subject) {
@@ -194,9 +214,13 @@ export default function TopicsPage() {
   }
 
   async function handleDelete(topic: StudyTopic) {
-    const confirmed = window.confirm(
-      `${t('topics.deleteConfirmPrefix')}${topic.name}${t('topics.deleteConfirmSuffix')}`,
-    )
+    const confirmed = await confirm({
+      title: t('confirm.deleteTitle'),
+      description: `${t('topics.deleteConfirmPrefix')}${topic.name}${t('topics.deleteConfirmSuffix')}`,
+      confirmLabel: t('confirm.delete'),
+      cancelLabel: t('confirm.cancel'),
+      danger: true,
+    })
     if (!confirmed) return
     await persist(topics.filter((item) => item.id !== topic.id), t('topics.deleted'))
   }
@@ -249,8 +273,8 @@ export default function TopicsPage() {
           </div>
           <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100">
             <div
-              className="h-full rounded-full bg-[#71947b] transition-[width] duration-700 ease-out"
-              style={{ width: `${overall.percent}%` }}
+              className="h-full w-full origin-left rounded-full bg-[#71947b] transition-transform duration-700 ease-out"
+              style={{ transform: `scaleX(${overall.percent / 100})` }}
             />
           </div>
           <p className="mt-2 text-[10px] text-slate-400">
@@ -298,7 +322,7 @@ export default function TopicsPage() {
                 ))}
               </div>
             </div>
-            <div className="space-y-2">
+            <div className="max-h-[50vh] space-y-2 overflow-y-auto pr-1 lg:max-h-[60vh]">
               {visibleSubjects.map((subject) => {
                 const progress = subjectProgress(subject.id)
                 const active = selectedSubjectId === subject.id
@@ -330,8 +354,8 @@ export default function TopicsPage() {
                     </div>
                     <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100">
                       <div
-                        className="h-full rounded-full bg-[#789b81] transition-[width] duration-700 ease-out"
-                        style={{ width: `${progress.percent}%` }}
+                        className="h-full w-full origin-left rounded-full bg-[#789b81] transition-transform duration-700 ease-out"
+                        style={{ transform: `scaleX(${progress.percent / 100})` }}
                       />
                     </div>
                     <p className="mt-2 text-[10px] text-slate-400">
@@ -353,15 +377,40 @@ export default function TopicsPage() {
                 <p className="mt-1 text-[11px] text-slate-500">
                   {selectedTopics.length === 0
                     ? t('topics.noTopicsYet')
-                    : `${progressFor(selectedTopics).completed} / ${selectedTopics.length} ${t('topics.completedUnit')}`}
+                    : `${selectedProgress.completed} / ${selectedTopics.length} ${t('topics.completedUnit')}`}
                 </p>
               </div>
               <div className="rounded-xl bg-[#f3f7f3] px-3 py-2 text-right">
-                <p className="text-xl font-semibold tabular-nums text-[#426b52]">{progressFor(selectedTopics).percent}%</p>
+                <p className="text-xl font-semibold tabular-nums text-[#426b52]">{selectedProgress.percent}%</p>
                 <p className="text-[9px] font-semibold tracking-wide text-[#78917d]">{t('topics.progress')}</p>
               </div>
             </div>
 
+            <div className="mt-4 inline-flex rounded-xl bg-slate-100 p-1" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'topics'}
+                onClick={() => setActiveTab('topics')}
+                className={`rounded-lg px-4 py-2 text-xs font-semibold transition ${activeTab === 'topics' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+              >
+                {t('topics.tabTopics')}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'resources'}
+                onClick={() => setActiveTab('resources')}
+                className={`rounded-lg px-4 py-2 text-xs font-semibold transition ${activeTab === 'resources' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+              >
+                {t('topics.tabResources')}
+              </button>
+            </div>
+
+            {activeTab === 'resources' ? (
+              <ResourcePanel subjectId={selectedSubjectId} />
+            ) : (
+              <>
             <form onSubmit={handleAddTopic} className="mt-5 flex flex-col gap-2 sm:flex-row">
               <input
                 value={newTopicName}
@@ -445,6 +494,8 @@ export default function TopicsPage() {
                   </article>
                 ))}
               </div>
+            )}
+              </>
             )}
           </section>
         </div>

@@ -1,0 +1,22 @@
+[package]
+name = "yks-widget-helper"
+version = "1.0.0"
+edition = "2021"
+description = "Read-only bridge between the Çalışma Defteri SQLite database and the KDE Plasma YKS countdown widget."
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "yks-widget-helper"
+path = "src/main.rs"
+
+[dependencies]
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

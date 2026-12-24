@@ -1,10 +1,10 @@
 
-import { useEffect, useState } from 'react'
 import {
   BookOpen,
   CalendarDays,
   Clock3,
   FileText,
+  ListChecks,
   ArrowRight,
 } from 'lucide-react'
 import {
@@ -13,37 +13,30 @@ import {
   startOfMonth,
   subDays,
 } from 'date-fns'
-import { tr, enUS } from 'date-fns/locale'
 import { useI18n } from '../localization/i18n'
 import {
   getAllStudyRecords,
   getCategories,
+  getCourseResources,
   getSettings,
   getSubjects,
 } from '../db/database'
-import type { Category, Subject, StudyRecord } from '../types/study'
+import { useAsyncData } from '../hooks/useAsyncData'
+import { summarizeRecords } from '../services/analytics'
+import {
+  dateKey as localDateKey,
+  dateLocale as getDateLocale,
+  formatDateDisplay,
+  formatDateKeyDisplay,
+  numberLocale as getNumberLocale,
+} from '../utils/datetime'
 
 interface OverviewPageProps {
   onNavigate: (page: 'calendar') => void
 }
 
-function localDateKey(date: Date) {
-  return format(date, 'yyyy-MM-dd')
-}
-
-
-function getDateLocale(language: 'tr' | 'en') {
-  return language === 'tr' ? tr : enUS
-}
-
-function getNumberLocale(language: 'tr' | 'en') {
-  return language === 'tr' ? 'tr-TR' : 'en-US'
-}
-
-function formatRecordDate(dateKey: string, language: 'tr' | 'en') {
-  return format(new Date(`${dateKey}T12:00:00`), 'd MMM', {
-    locale: getDateLocale(language),
-  })
+function formatRecordDate(value: string, language: 'tr' | 'en') {
+  return formatDateKeyDisplay(value, language)
 }
 
 function formatMonth(date: Date, language: 'tr' | 'en') {
@@ -110,66 +103,43 @@ export default function OverviewPage({
   onNavigate,
 }: OverviewPageProps) {
   const { language, t } = useI18n()
-  const [records, setRecords] = useState<StudyRecord[]>([])
-  const [subjects, setSubjects] = useState<Subject[]>([])
-  const [categories, setCategories] = useState<Category[]>([])
-  const [todayFocusMinutes, setTodayFocusMinutes] = useState(0)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const { data, loading, error: loadError } = useAsyncData(async () => {
+    const [allRecords, allSubjects, allCategories, allSettings, allCourseResources] = await Promise.all([
+      getAllStudyRecords(),
+      getSubjects(),
+      getCategories(),
+      getSettings(),
+      getCourseResources(),
+    ])
 
-  useEffect(() => {
-    let cancelled = false
-
-    async function loadData() {
-      setLoading(true)
-      setError('')
-
+    const timerValue = allSettings.find((setting) => setting.key === 'pomodoro.timer')?.value
+    let focusMinutes = 0
+    if (typeof timerValue === 'string') {
       try {
-        const [allRecords, allSubjects, allCategories, allSettings] = await Promise.all([
-          getAllStudyRecords(),
-          getSubjects(),
-          getCategories(),
-          getSettings(),
-        ])
-
-        const timerValue = allSettings.find((setting) => setting.key === 'pomodoro.timer')?.value
-        let focusMinutes = 0
-        if (typeof timerValue === 'string') {
-          try {
-            const timer = JSON.parse(timerValue) as { todayKey?: unknown; focusMinutesToday?: unknown }
-            if (timer.todayKey === localDateKey(new Date()) && typeof timer.focusMinutesToday === 'number' && Number.isFinite(timer.focusMinutesToday)) {
-              focusMinutes = Math.max(0, Math.floor(timer.focusMinutesToday))
-            }
-          } catch {
-            focusMinutes = 0
-          }
+        const timer = JSON.parse(timerValue) as { todayKey?: unknown; focusMinutesToday?: unknown }
+        if (timer.todayKey === localDateKey(new Date()) && typeof timer.focusMinutesToday === 'number' && Number.isFinite(timer.focusMinutesToday)) {
+          focusMinutes = Math.max(0, Math.floor(timer.focusMinutesToday))
         }
-
-        if (!cancelled) {
-          setRecords(allRecords)
-          setSubjects(allSubjects)
-          setCategories(allCategories)
-          setTodayFocusMinutes(focusMinutes)
-        }
-      } catch (caught) {
-        if (!cancelled) {
-          setError(
-            caught instanceof Error
-              ? caught.message
-              : t('overview.loadError'),
-          )
-        }
-      } finally {
-        if (!cancelled) setLoading(false)
+      } catch {
+        focusMinutes = 0
       }
     }
 
-    void loadData()
-
-    return () => {
-      cancelled = true
+    return {
+      records: allRecords,
+      subjects: allSubjects,
+      categories: allCategories,
+      todayFocusMinutes: focusMinutes,
+      completedResources: allCourseResources.filter((relation) => relation.completed).length,
     }
-  }, [t])
+  }, 'overview', t('overview.loadError'))
+
+  const records = data?.records ?? []
+  const subjects = data?.subjects ?? []
+  const categories = data?.categories ?? []
+  const todayFocusMinutes = data?.todayFocusMinutes ?? 0
+  const completedResources = data?.completedResources ?? 0
+  const error = loadError
 
   const today = new Date()
   const monthStart = localDateKey(startOfMonth(today))
@@ -186,14 +156,9 @@ export default function OverviewPage({
     (record) => record.date >= monthStart && record.date <= monthEnd,
   )
 
-  const totalQuestions = monthRecords.reduce(
-    (total, record) => total + record.questionCount,
-    0,
-  )
-
-  const studyDayCount = new Set(
-    monthRecords.map((record) => record.date),
-  ).size
+  const monthMetrics = summarizeRecords(monthRecords)
+  const totalQuestions = monthMetrics.totalQuestions
+  const studyDayCount = monthMetrics.studyDays
 
   const subjectById = new Map(
     subjects.map((subject) => [subject.id, subject]),
@@ -289,7 +254,7 @@ export default function OverviewPage({
         <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
           <div>
             <p className="text-[10px] font-semibold tracking-[0.16em] text-[var(--accent-text-color)]">{t('overview.dailyOverview')}</p>
-            <h2 className="mt-1 text-base font-semibold tracking-tight text-slate-900">{format(today, 'd MMMM yyyy', { locale: getDateLocale(language) })}</h2>
+            <h2 className="mt-1 text-base font-semibold tracking-tight text-slate-900">{formatDateDisplay(today, language)}</h2>
           </div>
           <button type="button" onClick={() => onNavigate('calendar')} className="text-xs font-semibold text-[var(--accent-text-color)] hover:underline">{t('overview.openCalendar')}</button>
         </div>
@@ -356,7 +321,7 @@ export default function OverviewPage({
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <MetricCard
             title={t('overview.solvedQuestions')}
             value={loading ? '…' : totalQuestions.toLocaleString('tr-TR')}
@@ -372,8 +337,14 @@ export default function OverviewPage({
           <MetricCard
             title={t('overview.studyRecords')}
             value={loading ? '…' : String(monthRecords.length)}
-            description="Bu ay oluşturulan kayıt"
+            description={t('overview.recordsThisMonth')}
             icon={Clock3}
+          />
+          <MetricCard
+            title={t('overview.completedResources')}
+            value={loading ? '…' : String(completedResources)}
+            description={t('overview.completedResourcesDescription')}
+            icon={ListChecks}
           />
         </div>
       </section>
@@ -417,9 +388,9 @@ export default function OverviewPage({
 
                   <div className="h-2 overflow-hidden rounded-full bg-slate-100">
                     <div
-                      className="h-full rounded-full bg-[#648a6d] transition-all"
+                      className="h-full w-full origin-left rounded-full bg-[#648a6d] transition-transform duration-300 ease-out"
                       style={{
-                        width: `${(questions / largestSubjectTotal) * 100}%`,
+                        transform: `scaleX(${questions / largestSubjectTotal})`,
                       }}
                     />
                   </div>

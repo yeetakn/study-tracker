@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0
+      http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="General">
+    <!-- Which exam the big countdown targets. The exam dates themselves always
+         come from the desktop application; this only selects the display. -->
+    <entry name="examTarget" type="String">
+      <default>TYT</default>
+    </entry>
+    <!-- Compact (panel) representation content. -->
+    <entry name="panelStyle" type="String">
+      <default>iconDays</default>
+    </entry>
+    <!-- Command used by the "open application" action. -->
+    <entry name="openAppCommand" type="String">
+      <default>calisma-defteri</default>
+    </entry>
+  </group>
+
+  <group name="Content">
+    <!-- Every part of the card can be hidden independently. -->
+    <entry name="showLabel" type="Bool">
+      <default>true</default>
+    </entry>
+    <!-- Free-form label text. Empty hides the label. -->
+    <entry name="labelText" type="String">
+      <default>TYT'YE KALAN</default>
+    </entry>
+    <entry name="showDays" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="showDaysWord" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="showDate" type="Bool">
+      <default>true</default>
+    </entry>
+  </group>
+
+  <group name="Appearance">
+    <!-- Follow the Plasma theme or force a light/dark card. -->
+    <entry name="colorScheme" type="String">
+      <default>system</default>
+    </entry>
+    <!-- app = accent from Çalışma Defteri, system = KDE Plasma accent,
+         custom = the colour below. -->
+    <entry name="accentMode" type="String">
+      <default>app</default>
+    </entry>
+    <entry name="customAccent" type="Color">
+      <default>#356a46</default>
+    </entry>
+    <!-- Draw the thin accent-coloured border around the card. -->
+    <entry name="showBorder" type="Bool">
+      <default>true</default>
+    </entry>
+    <!-- Override the theme-derived card colour. -->
+    <entry name="useCustomBackground" type="Bool">
+      <default>false</default>
+    </entry>
+    <entry name="backgroundColor" type="Color">
+      <default>#172438</default>
+    </entry>
+    <!-- Override the auto-contrast text colour. -->
+    <entry name="useCustomTextColor" type="Bool">
+      <default>false</default>
+    </entry>
+    <entry name="textColor" type="Color">
+      <default>#f4f7f5</default>
+    </entry>
+  </group>
+
+  <group name="Background">
+    <!-- opaque | translucent | transparent | blur -->
+    <entry name="backgroundMode" type="String">
+      <default>opaque</default>
+    </entry>
+    <entry name="opacity" type="Int">
+      <default>60</default>
+      <min>0</min>
+      <max>100</max>
+    </entry>
+    <entry name="blurEnabled" type="Bool">
+      <default>false</default>
+    </entry>
+    <entry name="blurIntensity" type="Int">
+      <default>50</default>
+      <min>0</min>
+      <max>100</max>
+    </entry>
+  </group>
+
+  <group name="Typography">
+    <entry name="numberScale" type="Int">
+      <default>100</default>
+      <min>50</min>
+      <max>250</max>
+    </entry>
+    <entry name="labelScale" type="Int">
+      <default>100</default>
+      <min>50</min>
+      <max>250</max>
+    </entry>
+    <entry name="dateScale" type="Int">
+      <default>100</default>
+      <min>50</min>
+      <max>250</max>
+    </entry>
+    <entry name="paddingScale" type="Int">
+      <default>100</default>
+      <min>0</min>
+      <max>250</max>
+    </entry>
+    <entry name="cornerRadius" type="Int">
+      <default>12</default>
+      <min>0</min>
+      <max>40</max>
+    </entry>
+  </group>
+
+  <group name="Layout">
+    <!-- Transparent spacing around the card. Nothing paints this area (the
+         applet frame stays removed), so it only gives the card breathing room
+         without adding a background, border or shadow. -->
+    <entry name="paddingHorizontal" type="Int">
+      <default>8</default>
+      <min>0</min>
+      <max>80</max>
+    </entry>
+    <entry name="paddingVertical" type="Int">
+      <default>8</default>
+      <min>0</min>
+      <max>80</max>
+    </entry>
+  </group>
+
+  <group name="Panel">
+    <!-- Compact (panel) representation: show the small calendar icon. -->
+    <entry name="showCalendarIcon" type="Bool">
+      <default>true</default>
+    </entry>
+  </group>
+</kcfg>

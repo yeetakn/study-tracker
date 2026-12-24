@@ -1,4 +1,5 @@
 import { deleteSetting, getSettings, saveSetting } from '../db/database'
+import { createId } from '../utils/id'
 
 export type YksTest = 'TYT' | 'AYT' | 'YDT'
 
@@ -63,13 +64,6 @@ export function getYksTestNet(exam: YksMockExam, test: YksTest): number {
     (sum, subject) => sum + calculateYksNet(exam.results[subject.id] ?? { correct: 0, incorrect: 0 }),
     0,
   )
-}
-
-function createId(): string {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
-    return crypto.randomUUID()
-  }
-  return `${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
 
 function isYksTest(value: unknown): value is YksTest {

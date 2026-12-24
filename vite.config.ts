@@ -10,5 +10,9 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    watch: {
+      // Rust build artifacts under src-tauri/target are not part of the web app.
+      ignored: ['**/src-tauri/**'],
+    },
   },
 })

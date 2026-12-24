@@ -1,0 +1,22 @@
+pkgbase = calisma-defteri
+	pkgdesc = Çalışma defteri: yerel öncelikli çalışma takibi, YKS ve planlama uygulaması
+	pkgver = 1.0.0
+	pkgrel = 1
+	url = https://github.com/yeetakn/study-tracker
+	arch = x86_64
+	license = MIT
+	makedepends = nodejs
+	makedepends = npm
+	makedepends = rust
+	depends = gtk3
+	depends = libsoup3
+	depends = librsvg
+	depends = openssl
+	depends = webkit2gtk-4.1
+	optdepends = kpackage: KDE Plasma YKS geri sayım widgetını kurmak için
+	optdepends = plasma-desktop: KDE Plasma widgetını masaüstüne eklemek için
+	options = !lto
+	source = git+https://github.com/yeetakn/study-tracker.git#tag=v1.0.0
+	sha256sums = SKIP
+
+pkgname = calisma-defteri
