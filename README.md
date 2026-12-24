@@ -1,15 +1,12 @@
 # Çalışma Defteri
 
-> **Dokümantasyon sürümü: 1.0.0** — Web (IndexedDB) ve Tauri 2 masaüstü (SQLite) sürümlerini kapsar.
+> **Dokümantasyon sürümü: 1.0.0** — Tauri 2 masaüstü (SQLite) sürümünü kapsar.
 
-Çalışma Defteri; çalışma oturumlarını kaydetmek, ders ve konu ilerlemesini takip etmek, deneme sonuçlarını ve YKS geri sayımını izlemek, günlük/haftalık programlar oluşturmak ve PDF raporları üretmek için geliştirilmiş yerel öncelikli (offline-first) bir çalışma takip uygulamasıdır. Arayüz Türkçedir.
+Çalışma Defteri; çalışma oturumlarını kaydetmek, ders ve konu ilerlemesini takip etmek, deneme sonuçlarını ve YKS geri sayımını izlemek, günlük/haftalık programlar oluşturmak ve PDF raporları üretmek için geliştirilmiş bir çalışma takip uygulamasıdır. Arayüz Türkçedir.
 
-Uygulama iki hedefte çalışır:
+Masaüstü uygulaması Tauri 2 içinde çalışır; veriler Rust backend üzerinden SQLite dosyasında tutulur. Şimdilik yalnızca Linux desteklenir.
 
-- **Web**: React + Vite arayüzü, tarayıcıda **IndexedDB** ile veri saklar.
-- **Masaüstü**: Aynı arayüz Tauri 2 WebView içinde çalışır; veriler Rust üzerinden **SQLite** dosyasında tutulur.
-
-Hesap, uzak sunucu veya bulut hizmeti zorunlu değildir. Tüm özellikler çevrimdışı çalışır; **Google Drive ve Google Calendar senkronizasyonu isteğe bağlıdır** ve kullanıcının kendi Google OAuth Client ID'si ile etkinleştirilir.
+Hesap veya bulut hizmeti zorunlu değildir; Google Drive ve Google Calendar senkronizasyonu isteğe bağlıdır ve kullanıcının kendi Google OAuth Client ID'si ile etkinleştirilir.
 
 ## İçindekiler
 
@@ -19,8 +16,8 @@ Hesap, uzak sunucu veya bulut hizmeti zorunlu değildir. Tüm özellikler çevri
 - [Kullanılan Teknolojiler](#kullanılan-teknolojiler)
 - [Sistem Gereksinimleri](#sistem-gereksinimleri)
 - [Kurulum ve Çalıştırma](#kurulum-ve-çalıştırma)
-  - [Web sürümü](#web-sürümü)
-  - [Masaüstü sürümü](#masaüstü-sürümü)
+  - [Paketle kurulum](#paketle-kurulum)
+  - [Geliştirme](#geliştirme)
   - [Yaygın komutlar](#yaygın-komutlar)
 - [Veri Depolama, Yedekleme ve Senkronizasyon](#veri-depolama-yedekleme-ve-senkronizasyon)
 - [Proje Yapısı ve Dokümantasyon](#proje-yapısı-ve-dokümantasyon)
@@ -30,7 +27,7 @@ Hesap, uzak sunucu veya bulut hizmeti zorunlu değildir. Tüm özellikler çevri
 
 ## Genel Bakış
 
-Çalışma Defteri 1.0.0, sekiz ana sayfadan oluşan tek sayfalık bir uygulamadır ve hash tabanlı yönlendirme (`#/page`) kullanır:
+Çalışma Defteri, sekiz ana sayfadan oluşan tek sayfalık bir uygulamadır ve hash tabanlı yönlendirme (`#/page`) kullanır:
 
 | Sayfa | Amaç |
 |---|---|
@@ -106,7 +103,7 @@ Google entegrasyonları varsayılan olarak kapalıdır ve tamamen isteğe bağl�
 
 ## Kullanılan Teknolojiler
 
-### Ön yüz
+### Frontend
 
 | Teknoloji | Kullanım amacı |
 |---|---|
@@ -120,7 +117,7 @@ Google entegrasyonları varsayılan olarak kapalıdır ve tamamen isteğe bağl�
 | `jsPDF` + `jspdf-autotable` | PDF rapor ve program çıktıları |
 | `lucide-react` | Simgeler |
 
-### Masaüstü arka uç (Rust / Tauri 2)
+### Masaüstü backend (Rust / Tauri 2)
 
 | Teknoloji | Kullanım amacı |
 |---|---|
@@ -135,17 +132,9 @@ Google entegrasyonu için ek npm veya Cargo bağımlılığı eklenmemiştir; OA
 
 ## Sistem Gereksinimleri
 
-### Web sürümü
-
-- Güncel bir web tarayıcısı (IndexedDB ve Web Crypto destekli).
-- Node.js **20.19+** veya **22.12+** önerilir (geliştirme sırasında Node 22 kullanılmıştır).
-- npm (Node.js ile gelir).
-- Google Senkronizasyonu kullanılacaksa internet bağlantısı ve Google hesabı.
-
-### Masaüstü sürümü
-
-- Yukarıdakilere ek olarak Rust toolchain (`rustup`/stable) ve Tauri 2 sistem kütüphaneleri.
-- Arch Linux için örnek paketler:
+- Linux (x86_64). Uygulama şimdilik yalnızca Linux'ta desteklenir.
+- Kaynaktan derlemek için Node.js **20.19+** veya **22.12+**, npm, Rust toolchain (`rustup`/stable) ve Tauri 2 sistem kütüphaneleri.
+- Arch Linux için derleme bağımlılıkları:
 
 ```bash
 sudo pacman -S --needed webkit2gtk-4.1 base-devel curl wget file openssl appmenu-gtk-module libappindicator-gtk3 librsvg xdotool
@@ -155,55 +144,67 @@ Ayrıntılar için [`README.desktop.md`](README.desktop.md) ve [`docs/DEVELOPMEN
 
 ## Kurulum ve Çalıştırma
 
-Proje kök dizini `package.json` dosyasının bulunduğu klasördür. Komutları bu dizinde çalıştır.
+### Paketle kurulum
+
+Hazır masaüstü paketleri `.deb`, `.rpm`, `.AppImage` ve Arch Linux için pacman paketi olarak sunulur.
+
+Arch Linux (pacman paketi derlenmiş haldedir, yeniden derlemeye gerek yoktur):
 
 ```bash
-npm ci          # kilit dosyasına göre temiz kurulum (önerilen)
+sudo pacman -U calisma-defteri-1.0.0-1-x86_64.pkg.tar.zst
+```
+
+Debian/Ubuntu:
+
+```bash
+sudo apt install ./calisma-defteri_1.0.0_amd64.deb
+```
+
+Fedora/RHEL:
+
+```bash
+sudo dnf install ./calisma-defteri-1.0.0-1.x86_64.rpm
+```
+
+AppImage:
+
+```bash
+chmod +x calisma-defteri_1.0.0_amd64.AppImage
+./calisma-defteri_1.0.0_amd64.AppImage
+```
+
+### Geliştirme
+
+Proje kök dizininde (`package.json` dosyasının bulunduğu klasörde) bağımlılıkları kur:
+
+```bash
+npm ci          # kilit dosyasına göre temiz kurulum
 # veya
 npm install
 ```
 
-Windows PowerShell'de `npm.ps1` engelleniyorsa `npm.cmd` kullan: `npm.cmd ci`, `npm.cmd run dev`.
-
-### Web sürümü
-
-```bash
-npm run dev
-```
-
-Varsayılan adres: <http://localhost:5173/>. Geliştirme sunucusu terminalde açık kalmalıdır; durdurmak için `Ctrl+C`.
-
-Üretim derlemesi:
-
-```bash
-npm run build
-npm run preview   # dist/ çıktısını yerel olarak önizler
-```
-
-### Masaüstü sürümü
+Masaüstü uygulamasını geliştirme modunda açmak veya paketlemek için:
 
 ```bash
 npm run desktop:dev     # Tauri + Vite geliştirme modu
 npm run desktop:build   # paket derleme (src-tauri/target/release/bundle/)
 ```
 
-Masaüstü sürümü SQLite kullanır; tarayıcı IndexedDB verisi ayrıdır. Daha fazla ayrıntı, belge klasörü yolları, masaüstü bildirimleri ve KDE widget kurulumu için [`README.desktop.md`](README.desktop.md).
+Masaüstü sürümü SQLite kullanır. Daha fazla ayrıntı, belge klasörü yolları, masaüstü bildirimleri ve KDE widget kurulumu için [`README.desktop.md`](README.desktop.md).
 
 ### Yaygın komutlar
 
 | Komut | Açıklama |
 |---|---|
-| `npm run dev` | Vite geliştirme sunucusu (port 5173) |
-| `npm run build` | `tsc -b` tür denetimi + Vite üretim derlemesi |
 | `npm run lint` | ESLint denetimi |
 | `npm test` | Vitest birim testleri |
-| `npm run preview` | Üretim derlemesini önizleme |
+| `npm run build` | `tsc -b` tür denetimi + Vite üretim derlemesi |
 | `npm run desktop:dev` | Tauri masaüstü geliştirme |
 | `npm run desktop:build` | Tauri masaüstü paketleme |
 | `npm run build:helper` | KDE Plasma widget yardımcı ikilisini derleme |
 | `npm run tauri` | Ham Tauri CLI geçişi |
 
-Arka uç tür/derleme kontrolü (`src-tauri/` içinde):
+Backend tür/derleme kontrolü (`src-tauri/` içinde):
 
 ```bash
 cargo check --offline
